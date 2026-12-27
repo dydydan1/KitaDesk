@@ -155,14 +155,7 @@ export const rightsSchema = z
     rights_end_date: r.rights_type === "none" ? null : r.rights_end_date,
   }));
 
-export const slugSchema = z
-  .string()
-  .trim()
-  .toLowerCase()
-  .regex(/^[a-z0-9](-?[a-z0-9]){2,39}$/, "Use 3 to 40 letters and numbers, with single dashes between words");
-
 export const rateCardSchema = z.object({
-  rate_card_slug: slugSchema,
   headline: text(120),
   bio: text(1000),
   rate_card_notes: text(500),

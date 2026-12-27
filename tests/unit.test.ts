@@ -7,7 +7,7 @@ import {
   nearestDeadline, paymentState, relativeDay, suggestedStatus, todayIn, type Deal, type Deliverable, type Rights,
 } from "../lib/domain.ts";
 import { sampleDeals } from "../lib/sample-deals.ts";
-import { dealSchema, deliverableSchema, paymentSchema, rightsSchema, slugSchema } from "../lib/schemas.ts";
+import { dealSchema, deliverableSchema, paymentSchema, rightsSchema } from "../lib/schemas.ts";
 
 const TODAY = "2026-12-27";
 
@@ -161,7 +161,7 @@ test("errors say how to fix the field", () => {
   assert.deepEqual(messages.map((m) => m.split(" ")[0]), ["Enter", "Enter", "Enter", "Choose", "Enter"]);
 });
 
-test("payment, deliverable, rights and link-name forms", () => {
+test("payment, deliverable, rights forms", () => {
   const payment = { withholding_tax: "", net_received: "", paid_at: TODAY, payment_channel: "gcash" };
   assert.equal(paymentSchema.safeParse(payment).success, false);
   assert.equal(paymentSchema.parse({ ...payment, net_received: "0" }).net_received, 0);
@@ -176,9 +176,6 @@ test("payment, deliverable, rights and link-name forms", () => {
     exclusivity_category: "telco", exclusivity_end_date: TODAY, renewal_fee: "", notes: "",
   });
   assert.deepEqual([hidden.paid_usage_platforms, hidden.rights_end_date, hidden.exclusivity_end_date], [[], null, TODAY]);
-
-  assert.equal(slugSchema.parse(" Bea-Santos "), "bea-santos");
-  for (const bad of ["ab", "-abc", "abc-", "a--b", "a/b", "a b c"]) assert.equal(slugSchema.safeParse(bad).success, false, bad);
 });
 
 test("only a correctly signed PayMongo webhook is accepted, and the test link is found wherever it is", () => {

@@ -71,26 +71,11 @@ test("visitors can't touch any table, and activity can't be forged", async () =>
   assert.ok((await ana.from("activity_events").delete().eq("deal_id", dealId)).error);
 });
 
-test("the public rate card shows only published, visible, public fields", async () => {
-  const slug = `ana-${run}`;
-  const read = async (who: SupabaseClient) => (await who.rpc("get_public_rate_card", { slug })).data;
-  assert.ok((await ana.from("profiles").update({ rate_card_is_published: true }).eq("user_id", anaId)).error, "needs a slug");
-  assert.ifError((await ana.from("profiles").update({ rate_card_slug: slug, contact_email: "ana@example.com" }).eq("user_id", anaId)).error);
-  assert.equal(await read(visitor), null, "unpublished");
-
-  await ana.from("profiles").update({ rate_card_is_published: true }).eq("user_id", anaId);
-  const card = await read(visitor);
-  assert.deepEqual(Object.keys(card).sort(), [
-    "bio", "contact_email", "contact_url", "display_name", "headline", "photo_url", "rate_card_notes", "services", "social_accounts",
-  ]);
-  assert.deepEqual(card.services.map((s: { name: string }) => s.name), ["Reel"]);
-  assert.deepEqual(Object.keys(card.services[0]).sort(), ["content_type", "currency", "description", "name", "starting_price"]);
-  assert.doesNotMatch(JSON.stringify(card), /Private Brand|Secret|client@example|Hidden service/);
-
-  assert.ok((await ben.from("profiles").update({ rate_card_slug: slug }).eq("user_id", benId)).error, "slug is unique");
+test("rate cards can't be read without signing in", async () => {
+  assert.ok((await visitor.from("profiles").select("*")).error);
+  assert.ok((await visitor.from("rate_card_services").select("*")).error);
+  assert.ok((await visitor.rpc("get_public_rate_card", { slug: "anything" })).error, "the old public read is gone");
   assert.ok((await ana.from("profiles").update({ contact_url: "javascript:alert(1)" }).eq("user_id", anaId)).error);
-  await ana.from("profiles").update({ rate_card_is_published: false }).eq("user_id", anaId);
-  assert.equal(await read(visitor), null, "unpublished again");
 });
 
 test("the database allows exactly the transitions the app offers", async () => {

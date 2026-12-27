@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
 import { ConfirmButton, Field, Form, Select, Submit, TextArea } from "@/components/form";
-import { Badge, ExternalLink, PageHeader } from "@/components/ui";
-import { deleteService, removePhoto, saveRateCard, saveService, setPublished, uploadPhoto } from "@/lib/actions/rate-card";
+import { PrintButton } from "@/components/print-button";
+import { RateCardSheet } from "@/components/rate-card";
+import { Badge, PageHeader } from "@/components/ui";
+import { deleteService, removePhoto, saveRateCard, saveService, uploadPhoto } from "@/lib/actions/rate-card";
 import { getProfile, getServices } from "@/lib/data";
 import { CONTENT_TYPES, formatMoney, PLATFORMS, type Currency, type Service } from "@/lib/domain";
 
@@ -23,7 +24,7 @@ function ServiceForm({ service, currency, nextOrder }: { service?: Service; curr
       </div>
       <label className="flex min-h-11 w-fit items-center gap-2">
         <input type="checkbox" name="is_visible" defaultChecked={service?.is_visible ?? true} className="size-5 accent-ube" />
-        Show on the public page
+        Show on the rate card
       </label>
       <Submit>{service ? "Save service" : "Add service"}</Submit>
     </Form>
@@ -31,30 +32,24 @@ function ServiceForm({ service, currency, nextOrder }: { service?: Service; curr
 }
 
 export default async function RateCardPage() {
-  const [{ profile }, services, head] = await Promise.all([getProfile(), getServices(), headers()]);
-  const host = head.get("host") ?? "";
-  const url = `${head.get("x-forwarded-proto") ?? "http"}://${host}/r/${profile.rate_card_slug}`;
-  const live = profile.rate_card_is_published;
-  const suggestedSlug = (profile.handle ?? profile.display_name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const [{ profile }, services] = await Promise.all([getProfile(), getServices()]);
   const account = (platform: string) => profile.social_accounts.find((a) => a.platform === platform);
+  const card = { ...profile, services: services.filter((service) => service.is_visible) };
 
   return (
-    <div className="max-w-3xl">
-      <PageHeader title="Rate card"><Badge tone={live ? "good" : "neutral"}>{live ? "Published" : "Not published"}</Badge></PageHeader>
+    <div className="max-w-3xl print:max-w-none">
+      <div className="print:hidden">
+        <PageHeader title="Rate card"><PrintButton /></PageHeader>
+        <p className="mb-4 text-muted">
+          This is what brands will see. In the print window, choose “Save as PDF” to download it. Your deals, payments
+          and brand contacts are never on it.
+        </p>
+      </div>
 
-      <section className="panel mb-5 space-y-4 p-5 sm:p-6">
-        {live ? (
-          <p>Anyone with this link can see your rate card: <ExternalLink href={url}>{url}</ExternalLink></p>
-        ) : (
-          <p className="text-muted">
-            Only you can see this. Publish it to get a link for brands. Your deals, payments and brand contacts are
-            never on it.
-          </p>
-        )}
-        <Form action={setPublished.bind(null, !live)}>
-          <Submit className={live ? "btn-quiet" : "btn-main"}>{live ? "Unpublish" : "Publish"}</Submit>
-        </Form>
-      </section>
+      <div className="mb-8 print:mb-0"><RateCardSheet card={card} /></div>
+
+      <div className="print:hidden">
+      <h2 className="mb-4">Edit your rate card</h2>
 
       <section className="panel mb-5 p-5 sm:p-6">
         <h2 className="mb-4">Photo</h2>
@@ -77,7 +72,6 @@ export default async function RateCardPage() {
         <h2 className="mb-1">About you</h2>
         <p className="mb-5 text-muted">Your display name, {profile.display_name}, comes from Settings.</p>
         <Form action={saveRateCard}>
-          <Field label="Link name" name="rate_card_slug" autoCapitalize="none" hint={`Your page will be at ${host}/r/link-name`} defaultValue={profile.rate_card_slug ?? suggestedSlug} />
           <Field label="Headline" name="headline" placeholder="Skincare and lifestyle creator in Cebu" defaultValue={profile.headline} />
           <TextArea label="Short bio" name="bio" rows={4} defaultValue={profile.bio} />
           <fieldset>
@@ -92,11 +86,11 @@ export default async function RateCardPage() {
               ))}
             </div>
           </fieldset>
-          <Field label="Contact email" name="contact_email" type="email" hint="Shown publicly" defaultValue={profile.contact_email} />
+          <Field label="Contact email" name="contact_email" type="email" hint="Printed on your rate card" defaultValue={profile.contact_email} />
           <Field label="Inquiry link" name="contact_url" inputMode="url" autoCapitalize="none" hint="A form or booking page, if you use one" defaultValue={profile.contact_url} />
           <TextArea
             label="Note about rates" name="rate_card_notes"
-            defaultValue={profile.rate_card_slug ? profile.rate_card_notes : "Rates may vary based on usage rights, exclusivity, and scope."}
+            defaultValue={profile.headline || profile.bio ? profile.rate_card_notes : "Rates may vary based on usage rights, exclusivity, and scope."}
           />
           <Submit>Save rate card</Submit>
         </Form>
@@ -133,6 +127,7 @@ export default async function RateCardPage() {
           </div>
         </details>
       </section>
+      </div>
     </div>
   );
 }

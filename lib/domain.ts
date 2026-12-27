@@ -115,8 +115,6 @@ export type Profile = {
   default_currency: Currency;
   timezone: string;
   primary_platforms: Platform[];
-  rate_card_slug: string | null;
-  rate_card_is_published: boolean;
   headline: string | null;
   bio: string | null;
   photo_url: string | null;
@@ -191,7 +189,7 @@ export type Service = {
   is_visible: boolean;
 };
 
-export type PublicRateCard = Pick<
+export type RateCard = Pick<
   Profile,
   | "display_name" | "headline" | "bio" | "photo_url" | "social_accounts"
   | "rate_card_notes" | "contact_email" | "contact_url"

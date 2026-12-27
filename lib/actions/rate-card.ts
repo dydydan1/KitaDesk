@@ -39,7 +39,6 @@ export async function saveRateCard(formData: FormData): Promise<ActionResult> {
     .from("profiles")
     .update({ ...parsed.data, social_accounts })
     .eq("user_id", userId);
-  if (error?.code === "23505") return { errors: { rate_card_slug: ["That link is taken. Try another one."] } };
   if (error) return failed(error);
   return saved("Rate card saved.");
 }
@@ -68,20 +67,6 @@ export async function removePhoto(): Promise<ActionResult> {
   const { error: profileError } = await supabase.from("profiles").update({ photo_url: null }).eq("user_id", userId);
   if (profileError) return failed(profileError);
   return saved("Photo removed.");
-}
-
-export async function setPublished(published: boolean): Promise<ActionResult> {
-  const { supabase, userId } = await requireUser();
-  const { data, error } = await supabase
-    .from("profiles")
-    .update({ rate_card_is_published: published })
-    .eq("user_id", userId)
-    .select("user_id");
-  // 23514: the database refuses to publish a card without a link name.
-  if (error?.code === "23514") return { message: "Save your rate card with a link name before publishing." };
-  if (error) return failed(error);
-  if (!data.length) return NOT_FOUND;
-  return saved(published ? "Published." : "Unpublished.");
 }
 
 export async function saveService(id: string | null, formData: FormData): Promise<ActionResult> {

@@ -83,7 +83,7 @@ export default async function DashboardPage() {
         </div>
       )}
 
-      {!profile.rate_card_is_published && (
+      {!profile.headline && (
         <p className="mt-6 text-muted">
           Brands asking for your rates? <Link href="/rate-card" className="link">Create your rate card</Link>
         </p>

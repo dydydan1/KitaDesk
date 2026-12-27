@@ -18,8 +18,7 @@ export default function TermsPage() {
       <p>Use your own email, keep your password private, and tell us if you think someone else has used your account.</p>
       <h2>Your content</h2>
       <p>
-        What you enter stays yours. You let us store and display it only to run the service, including showing your rate
-        card publicly while it&apos;s published.
+        What you enter stays yours. You let us store and display it only to run the service.
       </p>
       <h2>Plans and payment</h2>
       <p>

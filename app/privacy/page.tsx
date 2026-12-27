@@ -23,9 +23,9 @@ export default function PrivacyPage() {
       </p>
       <h2>Who can see it</h2>
       <p>
-        Your deals, payments and brand contacts are visible only to your account. Your rate card is public only while
-        it&apos;s published. Your rate card photo has its own web address, which keeps working until you remove the
-        photo or delete your account.
+        Your deals, payments, brand contacts and rate card are visible only to your account. A rate card you print or
+        download goes wherever you send it. Your rate card photo has its own web address, which works for anyone who has
+        it until you remove the photo or delete your account.
       </p>
       <p>
         The companies that host our app, database and email process this data for us. PayMongo processes plan

@@ -96,11 +96,10 @@ export default function LandingPage() {
 
         <section className={`${wrap} grid gap-12 py-16 sm:py-24 lg:grid-cols-2 lg:items-center`}>
           <div>
-            <h2 className="text-3xl sm:text-4xl">Send your rates as a link</h2>
+            <h2 className="text-3xl sm:text-4xl">Send brands your rates as a PDF</h2>
             <p className="mt-4 max-w-[56ch] text-lg text-muted">
-              Build a public rate card with your bio, follower counts, services and starting prices. Publish it when
-              you&apos;re pitching and unpublish it whenever you like. Your deals, payments and brand contacts never
-              appear on it.
+              Build a rate card with your bio, follower counts, services and starting prices, then print it or save it as a
+              PDF to attach when you&apos;re pitching. Your deals, payments and brand contacts never appear on it.
             </p>
           </div>
           <RateCardExample />
@@ -206,7 +205,7 @@ export default function LandingPage() {
                 your accountant or BIR-registered tools for those.
               </Question>
               <Question ask="Who can see my deals?">
-                Only your account. The one public page is your rate card, and only while you publish it. You can delete
+                Only your account. Your rate card goes only to the people you send it to. You can delete
                 your account and its data in Settings. Read more in <Link href="/privacy" className="link">Privacy</Link>.
               </Question>
             </div>

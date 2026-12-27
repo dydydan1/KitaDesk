@@ -75,7 +75,7 @@ On a hosted Supabase, run `npx supabase db push` for the payments table.
 | --- | --- |
 | `npm run lint` / `npm run typecheck` | Code quality and types |
 | `npm test` | Money, dates, alerts, filters and form validation |
-| `npm run test:db` | Two real accounts against the local database: privacy, status rules, public rate card |
+| `npm run test:db` | Two real accounts against the local database: privacy, status rules, payments |
 | `npm run build` | Production build |
 
 ## Where things are
@@ -83,4 +83,4 @@ On a hosted Supabase, run `npx supabase db push` for the payments table.
 - `lib/domain.ts`: statuses, allowed moves, payment and expiry rules, totals. The product name is `APP_NAME` here.
 - `lib/schemas.ts`: validation for every form.
 - `lib/actions/`: everything that writes data.
-- `supabase/migrations/`: tables, row-level security, and `get_public_rate_card`, the only public read.
+- `supabase/migrations/`: tables and row-level security. Nothing is readable without signing in.

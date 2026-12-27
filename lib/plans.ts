@@ -23,7 +23,7 @@ export const PLANS = [
     name: "Premium",
     price: 499,
     summary: "For creators who pitch often and juggle many brands.",
-    features: ["Everything in Creator", "Unlimited active deals", "A public rate card with your own link"],
+    features: ["Everything in Creator", "Unlimited active deals", "A rate card you can print or save as PDF"],
   },
 ] as const;
 

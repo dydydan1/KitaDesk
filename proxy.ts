@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC = /^\/($|(login|signup|forgot-password|reset-password|privacy|terms|auth|r|api\/paymongo)(\/|$))/;
+const PUBLIC = /^\/($|(login|signup|forgot-password|reset-password|privacy|terms|auth|api\/paymongo)(\/|$))/;
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });

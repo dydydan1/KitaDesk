@@ -8,6 +8,8 @@ import { addDays, addMonths, calendarEvents, formatDate, relativeDay } from "@/l
 export const metadata: Metadata = { title: "Calendar" };
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+// Phone cells only have room for a dot per item; the list under the grid spells them out.
+const DOTS = { ube: "bg-ube", neutral: "bg-muted", good: "bg-leaf", warn: "bg-amber", bad: "bg-sili" };
 
 export default async function CalendarPage({ searchParams }: PageProps<"/calendar">) {
   const [{ today }, deals, params] = await Promise.all([getProfile(), getDeals(), searchParams]);
@@ -29,7 +31,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
           <Link href={href(addMonths(month, -1))} className="btn btn-quiet">Previous<span className="sr-only"> month</span></Link>
           <Link href={href(today.slice(0, 7))} className="btn btn-quiet">Today</Link>
           <Link href={href(addMonths(month, 1))} className="btn btn-quiet">Next<span className="sr-only"> month</span></Link>
-          {/* Phones always show the agenda. */}
+          {/* Phones always show the grid and the list together. */}
           <Link href={href(month, !agenda)} className="btn btn-quiet hidden md:inline-flex">
             {agenda ? "Show month grid" : "Show agenda"}
           </Link>
@@ -37,10 +39,10 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
       </PageHeader>
 
       {!agenda && (
-        <table className="hidden w-full table-fixed border-collapse bg-white md:table">
+        <table className="mb-5 w-full table-fixed border-collapse bg-white md:mb-0">
           <caption className="sr-only">{monthName}</caption>
           <thead>
-            <tr>{WEEKDAYS.map((d) => <th key={d} scope="col" className="border border-line p-2 text-left font-medium text-muted">{d}</th>)}</tr>
+            <tr>{WEEKDAYS.map((d) => <th key={d} scope="col" className="border border-line py-2 text-xs font-medium text-muted md:p-2 md:text-left md:text-base">{d}</th>)}</tr>
           </thead>
           <tbody>
             {Array.from({ length: weeks }, (_, week) => (
@@ -48,18 +50,27 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
                 {WEEKDAYS.map((name, i) => {
                   const date = addDays(start, week * 7 + i);
                   const inMonth = date.startsWith(month);
+                  const items = events.filter((e) => e.date === date);
                   return (
-                    <td key={name} className={`h-28 border border-line p-1.5 align-top ${inMonth ? "" : "bg-paper"}`}>
+                    <td key={name} className={`h-14 border border-line p-0 align-top md:h-28 md:p-1.5 ${inMonth ? "" : "bg-paper"}`}>
                       {inMonth && (
                         <>
-                          <span
-                            aria-current={date === today ? "date" : undefined}
-                            className={`mb-1 inline-grid size-7 place-items-center rounded-full text-sm ${date === today ? "bg-ube font-semibold text-white" : ""}`}
-                          >
-                            {Number(date.slice(8))}
-                          </span>
-                          <ul className="space-y-1.5">
-                            {events.filter((e) => e.date === date).map((e, n) => (
+                          {items.length > 0 ? (
+                            <a href={`#day-${date}`} className="flex h-14 flex-col items-center gap-1 pt-1 md:hidden">
+                              <DayNumber date={date} today={today} />
+                              <span aria-hidden className="flex gap-0.5">
+                                {items.slice(0, 4).map((e, n) => (
+                                  <span key={n} className={`size-1.5 rounded-full ${DOTS[EVENT_KINDS[e.kind].tone]}`} />
+                                ))}
+                              </span>
+                              <span className="sr-only">, {items.length} scheduled</span>
+                            </a>
+                          ) : (
+                            <span className="flex justify-center pt-1 md:hidden"><DayNumber date={date} today={today} /></span>
+                          )}
+                          <span className="mb-1 hidden md:inline-block"><DayNumber date={date} today={today} /></span>
+                          <ul className="hidden space-y-1.5 md:block">
+                            {items.map((e, n) => (
                               <li key={n}>
                                 <Link href={`/deals/${e.deal.id}`} className="block rounded-md p-1 text-sm leading-snug hover:bg-paper">
                                   <Badge tone={EVENT_KINDS[e.kind].tone}>{EVENT_KINDS[e.kind].label}</Badge>
@@ -84,7 +95,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
         {days.length ? (
           <div className="space-y-4">
             {days.map((date) => (
-              <section key={date} className="panel p-4">
+              <section key={date} id={`day-${date}`} className="panel scroll-mt-20 p-4">
                 <h2 className="text-base">
                   {formatDate(date, { weekday: "long", month: "long", day: "numeric" })}
                   <span className="ml-2 font-sans font-normal text-muted">{relativeDay(date, today)}</span>
@@ -107,3 +118,12 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
     </>
   );
 }
+
+const DayNumber = ({ date, today }: { date: string; today: string }) => (
+  <span
+    aria-current={date === today ? "date" : undefined}
+    className={`inline-grid size-7 place-items-center rounded-full text-sm ${date === today ? "bg-ube font-semibold text-white" : ""}`}
+  >
+    {Number(date.slice(8))}
+  </span>
+);

@@ -30,7 +30,10 @@
 
 @layer base {
   body {
-    @apply bg-paper text-ink font-sans antialiased;
+    @apply bg-paper text-ink font-sans antialiased print:bg-white;
+  }
+  @page {
+    margin: 12mm;
   }
   h1, h2, h3 {
     @apply font-display font-semibold text-balance;
