@@ -21,9 +21,14 @@ Locally, emails such as password resets don't leave your computer. Read them at 
 
 ## Before real users
 
+**Pending before deployment**
+
+- [ ] Add the new tables and columns to the hosted Supabase database: `npx supabase db push --remote`.
+- [ ] Set up email reminders: Resend account, verified domain and the variables under "Email reminders" below.
+
 **Supabase project**
 
-1. `npx supabase login`, `npx supabase link`, then `npx supabase db push` to create the tables. Don't run
+1. `npx supabase login`, `npx supabase link`, then `npx supabase db push --remote` to create the tables. Don't run
    `supabase config push`: `config.jsonc` holds local settings.
 2. Authentication > URL Configuration: set **Site URL** to your live address, without a trailing slash. Email links use it.
 3. Authentication > Emails: connect your own SMTP server. Supabase's built-in email is only for testing.
@@ -75,7 +80,7 @@ offers GCash and QR Ph payments on PayMongo's test pages. A deployed site also n
 2. URL: `https://YOUR-DOMAIN/api/paymongo/webhook`. Event: `payment.paid`.
 3. Put its signing secret in `PAYMONGO_WEBHOOK_SECRET` where the app is hosted, and redeploy.
 
-On a hosted Supabase, run `npx supabase db push` for the payments table.
+On a hosted Supabase, run `npx supabase db push --remote` for the payments table.
 
 **Before real money:**
 
@@ -84,6 +89,21 @@ On a hosted Supabase, run `npx supabase db push` for the payments table.
 - Enforce the trial and plan limits, which nothing does today.
 - Update the "payment isn't open" wording on the landing page and Terms.
 - Don't leave test keys on the live site: anyone could mark a plan paid with a test payment.
+
+## Email reminders
+
+Off until these are set where you host: `RESEND_API_KEY`, `REMINDER_FROM`, `CRON_SECRET`, `SITE_URL` and
+`SUPABASE_SECRET_KEY`.
+
+1. Create a [Resend](https://resend.com) account and verify a domain you own there.
+2. Set the variables and deploy. `vercel.json` runs the job daily at 8:00 AM Manila time. On another host, call
+   `GET /api/cron/reminders` daily with the header `Authorization: Bearer YOUR_CRON_SECRET`.
+3. Each creator turns reminders on in Settings.
+
+## Plan limits
+
+Enforced only while checkout is on: 14-day trial with everything, then Creator allows 10 active deals, Premium has no
+limit and can print the rate card. Without a plan, existing deals stay editable but no new ones can be added.
 
 ## Checks
 

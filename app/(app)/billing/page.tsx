@@ -2,17 +2,17 @@ import type { Metadata } from "next";
 import { Form, Submit } from "@/components/form";
 import { Badge, PageHeader } from "@/components/ui";
 import { checkPayment, choosePlan } from "@/lib/actions/billing";
-import { getProfile } from "@/lib/data";
-import { addDays, formatDate, formatMoney, todayIn } from "@/lib/domain";
+import { getAccess, getProfile } from "@/lib/data";
+import { formatDate, formatMoney, todayIn } from "@/lib/domain";
 import { checkoutEnabled } from "@/lib/paymongo";
-import { PAYMENT_METHODS, PLANS, TRIAL_DAYS, type PaymentMethod } from "@/lib/plans";
+import { PAYMENT_METHODS, PLANS, type PaymentMethod } from "@/lib/plans";
 import { requireUser } from "@/lib/supabase";
 
 export const metadata: Metadata = { title: "Plan and billing" };
 
 export default async function BillingPage() {
   const { profile, today } = await getProfile();
-  const trialEnds = addDays(todayIn(profile.timezone, new Date(profile.created_at)), TRIAL_DAYS);
+  const { trialEnds } = await getAccess();
   // getUser, not the session token: the token can still hold the previous choice.
   const { supabase } = await requireUser();
   const { data } = await supabase.auth.getUser();

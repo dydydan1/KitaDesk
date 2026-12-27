@@ -122,6 +122,7 @@ export type Profile = {
   rate_card_notes: string | null;
   contact_email: string | null;
   contact_url: string | null;
+  email_reminders: boolean;
   created_at: string;
 };
 
@@ -174,6 +175,7 @@ export type Deal = {
   withholding_tax: number;
   net_received: number | null;
   paid_at: ISODate | null;
+  form_2307_received: boolean;
   deliverables: Deliverable[];
   rights_terms: Rights | null;
 };
@@ -386,4 +388,57 @@ export function filterDeals(deals: Deal[], f: DealFilters, today: ISODate): Deal
       (!f.payment || paymentState(d, today) === f.payment) &&
       (!q || `${d.brand_name} ${d.campaign_title}`.toLowerCase().includes(q)),
   );
+}
+
+// Plans ----------------------------------------------------------------------
+
+export const CREATOR_DEAL_LIMIT = 10;
+
+/** What the creator may do today. Existing deals always stay readable and editable. */
+export function planAccess(trialEnds: ISODate, paidPlan: string | undefined, today: ISODate) {
+  if (paidPlan === "premium" || (!paidPlan && trialEnds >= today)) return { maxActive: Infinity, rateCard: true };
+  return { maxActive: paidPlan === "creator" ? CREATOR_DEAL_LIMIT : 0, rateCard: false };
+}
+
+export const activeDealCount = (deals: Pick<Deal, "status">[]) =>
+  deals.filter((d) => d.status !== "paid" && d.status !== "archived").length;
+
+// Messages to brands and to the creator --------------------------------------
+
+/** Ready-to-copy reminders for a payment that's still owed. Null when there's nothing to chase. */
+export function followUpMessages(deal: Deal, sender: string, today: ISODate) {
+  const state = paymentState(deal, today);
+  const amount = expectedNet(deal);
+  if (deal.status === "archived" || (state !== "overdue" && state !== "awaiting_payment") || !amount) return null;
+  const who = deal.brand_contact_name || `${deal.brand_name} team`;
+  const money = formatMoney(amount, deal.currency);
+  const invoice = deal.invoice_number ? ` (invoice ${deal.invoice_number})` : "";
+  const due = deal.payment_due_date && formatDate(deal.payment_due_date);
+  const late = state === "overdue";
+  return {
+    English: `Hi ${who}! I hope you're well. I'm following up on the ${money} payment for "${deal.campaign_title}"${invoice}${
+      due ? `, which ${late ? "was" : "is"} due on ${due}` : ""
+    }. Could you let me know when I can expect it? Thank you!\n\n${sender}`,
+    Taglish: `Hi ${who}! Kumusta po? Follow up ko lang po yung ${money} payment para sa "${deal.campaign_title}"${invoice}${
+      due ? `, ${late ? "na due po noong" : "due po sa"} ${due}` : ""
+    }. Kailan ko po kaya siya ma-expect? Thank you po!\n\n${sender}`,
+  };
+}
+
+const PAYMENT_NUDGES = [1, 7, 14, 30]; // days overdue
+const RIGHTS_NOTICES = [30, 7, 0]; // days before the end
+
+/** What today's reminder email says. Items match on exact days, so each is mentioned a few times, not daily. */
+export function reminderLines(deals: Deal[], today: ISODate): string[] {
+  return calendarEvents(deals, today).flatMap((e) => {
+    const days = Math.round((Date.parse(e.date) - Date.parse(today)) / 86_400_000);
+    const when = relativeDay(e.date, today);
+    const what = `${e.deal.brand_name}, ${e.label}`;
+    if (e.done) return [];
+    if (e.kind === "deliverable" && (days === 0 || days === 1)) return [`Content due ${when}: ${what}`];
+    if (e.kind === "payment" && days === 0) return [`Payment due today: ${what}`];
+    if (e.kind === "payment" && PAYMENT_NUDGES.includes(-days)) return [`Payment overdue, due ${when}: ${what}`];
+    if (e.kind === "rights" && RIGHTS_NOTICES.includes(days)) return [`Rights end ${when}: ${what}`];
+    return [];
+  });
 }

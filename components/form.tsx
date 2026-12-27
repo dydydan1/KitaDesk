@@ -13,15 +13,20 @@ export function Form({
   action,
   className = "space-y-5",
   resetOnSuccess = false,
+  submitOnChange = false,
   children,
 }: {
   action: FormAction;
   className?: string;
   resetOnSuccess?: boolean;
+  submitOnChange?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLFormElement>(null);
   const [result, dispatch, pending] = useActionState(async (_: ActionResult, data: FormData) => {
+    // The server rejects a very large body before the action can explain why. Photos are the only uploads.
+    const large = [...data].find(([, value]) => value instanceof File && value.size > 2 * 1024 * 1024);
+    if (large) return { errors: { [large[0]]: ["Use a JPG, PNG or WebP under 2 MB"] } };
     try {
       const next = await action(data);
       if (next?.ok && resetOnSuccess) ref.current?.reset();
@@ -45,6 +50,7 @@ export function Form({
       method="post"
       noValidate
       className={className}
+      onChange={submitOnChange ? (event) => event.currentTarget.requestSubmit() : undefined}
       // Submitting by hand, because <form action> clears every field even when the action reports errors.
       onSubmit={(event) => {
         event.preventDefault();

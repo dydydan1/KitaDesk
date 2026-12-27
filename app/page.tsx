@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Badge, ExpiryBadge, PaymentBadge } from "@/components/ui";
 import { APP_NAME, formatMoney } from "@/lib/domain";
 import { PAYMENT_METHODS, PLANS, TRIAL_DAYS } from "@/lib/plans";
+import { remindersEnabled } from "@/lib/reminders";
 
 const description =
   "Track every brand deal from the first DM to the day you're paid, including when paid usage rights end. Made for Filipino influencers and UGC creators.";
@@ -192,7 +193,10 @@ export default function LandingPage() {
                 when you choose one and pay.
               </Question>
               <Question ask="Does it send reminders?">
-                Alerts appear on your dashboard when you open {APP_NAME}. Email and push reminders aren&apos;t available yet.
+                Alerts appear on your dashboard when you open {APP_NAME}.{" "}
+                {remindersEnabled()
+                  ? "You can also turn on email reminders in Settings. Push notifications aren't available."
+                  : "Email and push reminders aren't available yet."}
               </Question>
               <Question ask="Can I use it on my phone?">
                 Yes. It runs in your phone&apos;s browser, so there&apos;s nothing to install.

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ConfirmButton, Field, Form, Select, Submit, TextArea } from "@/components/form";
 import { PrintButton } from "@/components/print-button";
 import { RateCardSheet } from "@/components/rate-card";
 import { Badge, PageHeader } from "@/components/ui";
 import { deleteService, removePhoto, saveRateCard, saveService, uploadPhoto } from "@/lib/actions/rate-card";
-import { getProfile, getServices } from "@/lib/data";
+import { getAccess, getProfile, getServices } from "@/lib/data";
 import { CONTENT_TYPES, formatMoney, PLATFORMS, type Currency, type Service } from "@/lib/domain";
 
 export const metadata: Metadata = { title: "Rate card" };
@@ -32,21 +33,23 @@ function ServiceForm({ service, currency, nextOrder }: { service?: Service; curr
 }
 
 export default async function RateCardPage() {
-  const [{ profile }, services] = await Promise.all([getProfile(), getServices()]);
+  const [{ profile }, services, access] = await Promise.all([getProfile(), getServices(), getAccess()]);
   const account = (platform: string) => profile.social_accounts.find((a) => a.platform === platform);
   const card = { ...profile, services: services.filter((service) => service.is_visible) };
 
   return (
     <div className="max-w-3xl print:max-w-none">
       <div className="print:hidden">
-        <PageHeader title="Rate card"><PrintButton /></PageHeader>
+        <PageHeader title="Rate card">
+          {access.rateCard ? <PrintButton /> : <Link href="/billing" className="btn btn-main">Get Premium to print</Link>}
+        </PageHeader>
         <p className="mb-4 text-muted">
           This is what brands will see. In the print window, choose “Save as PDF” to download it. Your deals, payments
           and brand contacts are never on it.
         </p>
       </div>
 
-      <div className="mb-8 print:mb-0"><RateCardSheet card={card} /></div>
+      <div className={`mb-8 print:mb-0 ${access.rateCard ? "" : "print:hidden"}`}><RateCardSheet card={card} /></div>
 
       <div className="print:hidden">
       <h2 className="mb-4">Edit your rate card</h2>
@@ -58,8 +61,8 @@ export default async function RateCardPage() {
             // eslint-disable-next-line @next/next/no-img-element -- small, already-sized upload from Supabase Storage
             <img src={profile.photo_url} alt="Your current profile photo" className="size-24 rounded-full object-cover" />
           )}
-          <Form action={uploadPhoto} className="space-y-3">
-            <Field label="Choose a photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" hint="JPG, PNG or WebP, up to 2 MB" />
+          <Form action={uploadPhoto} className="space-y-3" submitOnChange>
+            <Field label="Choose a photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" hint="JPG, PNG or WebP, up to 2 MB. It uploads as soon as you choose it." />
             <Submit className="btn-quiet">Upload photo</Submit>
           </Form>
           {profile.photo_url && (

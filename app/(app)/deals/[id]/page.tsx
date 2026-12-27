@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { CopyButton } from "@/components/copy-button";
 import { DeliverableForm, DeliverableItem } from "@/components/deliverable-item";
 import { ConfirmButton, Form, Submit } from "@/components/form";
 import { PaymentFields } from "@/components/payment-fields";
@@ -10,7 +11,7 @@ import { ExpiryBadge, ExternalLink, PaymentBadge } from "@/components/ui";
 import { deleteDeal, recordPayment } from "@/lib/actions/deals";
 import { getActivity, getDeal, getProfile } from "@/lib/data";
 import {
-  DEAL_STATUSES, expectedNet, expiryState, formatDate, formatMoney, incompleteCount, PAYMENT_CHANNELS, paymentState,
+  DEAL_STATUSES, expectedNet, expiryState, followUpMessages, formatDate, formatMoney, incompleteCount, PAYMENT_CHANNELS, paymentState,
   PLATFORMS, relativeDay, RIGHTS_TYPES, suggestedStatus, USAGE_PLATFORMS, type ActivityEvent,
 } from "@/lib/domain";
 
@@ -56,6 +57,7 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
   const payment = paymentState(deal, today);
   const net = expectedNet(deal);
   const rights = deal.rights_terms;
+  const followUps = followUpMessages(deal, profile.display_name, today);
   const open = incompleteCount(deal);
   const ending = (date: string | null) =>
     date && (
@@ -138,6 +140,19 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
                 You received {money(Math.abs(deal.net_received - net))} {deal.net_received < net ? "less" : "more"} than
                 expected. That can happen with transfer fees, partial payments or adjustments.
               </p>
+            )}
+            {followUps && (
+              <Disclosure label="Write a follow-up">
+                <div className="space-y-4">
+                  {Object.entries(followUps).map(([language, text]) => (
+                    <div key={language} className="space-y-2">
+                      <p className="rounded-control bg-paper p-3 whitespace-pre-line wrap-anywhere">{text}</p>
+                      <CopyButton text={text} label={language} />
+                    </div>
+                  ))}
+                  <p className="text-sm text-muted">Nothing is sent for you. Paste it into your chat or email with the brand.</p>
+                </div>
+              </Disclosure>
             )}
             {payment !== "paid" && deal.status !== "archived" && (
               <Disclosure label="Record payment">

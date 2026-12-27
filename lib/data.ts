@@ -1,7 +1,9 @@
 import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
-import { todayIn, type ActivityEvent, type Deal, type Profile, type Service } from "./domain";
+import { addDays, planAccess, todayIn, type ActivityEvent, type Deal, type Profile, type Service } from "./domain";
+import { checkoutEnabled } from "./paymongo";
+import { TRIAL_DAYS } from "./plans";
 import { requireUser } from "./supabase";
 
 // Row-level security limits every query here to the signed-in creator's own rows.
@@ -15,6 +17,21 @@ export const getProfile = cache(async (): Promise<{ profile: Profile; today: str
   if (error) throw error;
   if (!data) redirect("/onboarding");
   return { profile: data as Profile, today: todayIn(data.timezone) };
+});
+
+/** Plan limits apply only while creators can actually pay. */
+export const getAccess = cache(async () => {
+  const { profile, today } = await getProfile();
+  const trialEnds = addDays(todayIn(profile.timezone, new Date(profile.created_at)), TRIAL_DAYS);
+  if (!checkoutEnabled()) return { trialEnds, maxActive: Infinity, rateCard: true };
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase
+    .from("payments").select("plan").gt("paid_until", new Date().toISOString())
+    .order("paid_at", { ascending: false }).limit(1);
+  if (error) throw error;
+  // shortcut: checked in the app only, so calling Supabase directly skips it; move into the database
+  // if anyone starts doing that.
+  return { trialEnds, ...planAccess(trialEnds, data[0]?.plan, today) };
 });
 
 // shortcut: loads every deal and computes in memory; Supabase caps a response at 1,000 rows, so move

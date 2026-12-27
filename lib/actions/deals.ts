@@ -2,14 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { DEAL_STATUSES, TRANSITIONS, type DealStatus } from "../domain";
+import { activeDealCount, DEAL_STATUSES, TRANSITIONS, type DealStatus } from "../domain";
 import { sampleDeals } from "../sample-deals";
 import {
   archiveSchema, dealSchema, deliverableSchema, deliverableStatusSchema, feeSchema, paymentSchema, rightsSchema,
   statusSchema,
 } from "../schemas";
 import { requireUser } from "../supabase";
-import { getDeals, getProfile } from "../data";
+import { getAccess, getDeals, getProfile } from "../data";
 import { failed, fields, invalid, NOT_FOUND, type ActionResult } from "./result";
 
 // Ids come from the browser. Each write filters by user_id and checks that a row matched;
@@ -24,6 +24,9 @@ export async function createDeal(formData: FormData): Promise<ActionResult> {
   const { supabase } = await requireUser();
   const parsed = dealSchema.safeParse(fields(formData, ["platforms"]));
   if (!parsed.success) return invalid(parsed.error);
+  const active = !["paid", "archived"].includes(parsed.data.status);
+  if (active && activeDealCount(await getDeals()) >= (await getAccess()).maxActive)
+    return { message: "Your plan's active deal limit is reached. See Settings, then Plan and billing." };
   const { data, error } = await supabase.from("deals").insert(parsed.data).select("id").single();
   if (error) return failed(error);
   revalidatePath("/", "layout");
@@ -165,6 +168,15 @@ export async function saveRights(dealId: string, formData: FormData): Promise<Ac
     .upsert({ ...parsed.data, deal_id: dealId }, { onConflict: "deal_id,user_id" });
   if (error) return failed(error);
   return saved("Usage rights saved.");
+}
+
+export async function setForm2307(id: string, received: boolean): Promise<ActionResult> {
+  const { supabase, userId } = await requireUser();
+  const { data, error } = await supabase
+    .from("deals").update({ form_2307_received: received === true }).eq("id", id).eq("user_id", userId).select("id");
+  if (error) return failed(error);
+  if (!data.length) return NOT_FOUND;
+  return saved(received ? "Marked as received." : "Marked as missing.");
 }
 
 export async function addSampleDeals(): Promise<ActionResult> {

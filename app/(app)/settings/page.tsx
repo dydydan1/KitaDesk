@@ -3,8 +3,9 @@ import Link from "next/link";
 import { Field, Form, Submit } from "@/components/form";
 import { ProfileFields } from "@/components/profile-fields";
 import { PageHeader } from "@/components/ui";
-import { deleteAccount, logOut, updateProfile } from "@/lib/actions/auth";
+import { deleteAccount, logOut, setEmailReminders, updateProfile } from "@/lib/actions/auth";
 import { getProfile } from "@/lib/data";
+import { remindersEnabled } from "@/lib/reminders";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -17,6 +18,18 @@ export default async function SettingsPage() {
         <ProfileFields profile={profile} />
         <Submit>Save settings</Submit>
       </Form>
+      {remindersEnabled() && (
+        <section className="panel mt-6 space-y-3 p-5 sm:p-6">
+          <h2>Email reminders</h2>
+          <p className="max-w-prose">
+            {profile.email_reminders ? "On." : "Off."} A morning email when content or a payment is due, a payment is
+            late, or usage rights are ending.
+          </p>
+          <Form action={setEmailReminders.bind(null, !profile.email_reminders)} className="">
+            <Submit className="btn-quiet">{profile.email_reminders ? "Turn off reminders" : "Turn on reminders"}</Submit>
+          </Form>
+        </section>
+      )}
       <form action={logOut} className="mt-6 flex flex-wrap gap-3">
         <Link href="/billing" className="btn btn-quiet">Plan and billing</Link>
         <button className="btn btn-quiet">Log out</button>

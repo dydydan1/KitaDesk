@@ -104,6 +104,14 @@ export async function createProfile(formData: FormData): Promise<ActionResult> {
   redirect("/dashboard");
 }
 
+export async function setEmailReminders(on: boolean): Promise<ActionResult> {
+  const { supabase, userId } = await requireUser();
+  const { error } = await supabase.from("profiles").update({ email_reminders: on === true }).eq("user_id", userId);
+  if (error) return failed(error);
+  revalidatePath("/settings");
+  return { ok: true, message: on ? "Reminders are on." : "Reminders are off." };
+}
+
 export async function updateProfile(formData: FormData): Promise<ActionResult> {
   const { supabase, userId } = await requireUser();
   const parsed = profileSchema.safeParse(fields(formData, ["primary_platforms"]));

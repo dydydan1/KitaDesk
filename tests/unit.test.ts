@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   addDays, addMonths, attentionItems, calendarEvents, expiryState, filterDeals, formatDate, formatMoney, incomeTotals,
-  nearestDeadline, paymentState, relativeDay, suggestedStatus, todayIn, type Deal, type Deliverable, type Rights,
+  activeDealCount, followUpMessages, nearestDeadline, paymentState, planAccess, relativeDay, reminderLines, suggestedStatus, todayIn, type Deal, type Deliverable, type Rights,
 } from "../lib/domain.ts";
 import { sampleDeals } from "../lib/sample-deals.ts";
 import { dealSchema, deliverableSchema, paymentSchema, rightsSchema } from "../lib/schemas.ts";
@@ -16,7 +16,7 @@ const deal = (d: Partial<Deal> = {}): Deal => ({
   brand_contact_name: null, brand_contact_email: null, campaign_description: null, platforms: [],
   campaign_start_date: null, campaign_end_date: null, brief_url: null, notes: null, gross_fee: null, currency: "PHP",
   invoice_number: null, invoice_date: null, payment_due_date: null, payment_channel: null, withholding_tax: 0,
-  net_received: null, paid_at: null, deliverables: [], rights_terms: null, ...d,
+  net_received: null, paid_at: null, form_2307_received: false, deliverables: [], rights_terms: null, ...d,
 });
 const item = (d: Partial<Deliverable> = {}): Deliverable => ({
   id: "1", deal_id: "1", content_type: "tiktok_video", description: null, platform: null, due_date: null,
@@ -186,4 +186,36 @@ test("only a correctly signed PayMongo webhook is accepted, and the test link is
   assert.ok(!validSignature(null, "{}", "whsk"));
   assert.equal(findTestUrl({ attributes: { next_action: { code: { test_url: "https://pm.test/x" } } } }), "https://pm.test/x");
   assert.equal(findTestUrl({ next_action: { test_url: "javascript:alert(1)" } }), undefined);
+});
+
+test("plan access: trial, each plan, and after the trial", () => {
+  assert.deepEqual(planAccess(TODAY, undefined, TODAY), { maxActive: Infinity, rateCard: true });
+  assert.deepEqual(planAccess("2026-12-26", undefined, TODAY), { maxActive: 0, rateCard: false });
+  assert.deepEqual(planAccess("2026-12-26", "creator", TODAY), { maxActive: 10, rateCard: false });
+  assert.deepEqual(planAccess("2026-12-26", "premium", TODAY), { maxActive: Infinity, rateCard: true });
+  assert.equal(activeDealCount([deal(), deal({ status: "posted" }), deal({ status: "paid" }), deal({ status: "archived" })]), 2);
+});
+
+test("follow-ups are offered only for money still owed, with the right tense", () => {
+  const owed = deal({ gross_fee: 5000, withholding_tax: 500, payment_due_date: "2026-12-20" });
+  const late = followUpMessages(owed, "Bea", TODAY)!;
+  assert.match(late.English, /₱4,500 .*was due on Dec 20, 2026/);
+  assert.match(late.Taglish, /na due po noong Dec 20, 2026/);
+  assert.match(followUpMessages({ ...owed, payment_due_date: "2027-01-05" }, "Bea", TODAY)!.English, /is due on/);
+  assert.equal(followUpMessages({ ...owed, paid_at: TODAY, net_received: 4500 }, "Bea", TODAY), null);
+  assert.equal(followUpMessages(deal({ gross_fee: 5000 }), "Bea", TODAY), null, "not invoiced yet");
+});
+
+test("reminders mention an item only on its notice days", () => {
+  const due = (date: string) => reminderLines([deal({ gross_fee: 100, payment_due_date: date })], TODAY);
+  assert.equal(due(TODAY).length, 1);
+  assert.equal(due("2026-12-26").length, 1, "1 day late");
+  assert.equal(due("2026-12-25").length, 0, "2 days late");
+  assert.equal(due("2026-12-20").length, 1, "7 days late");
+  const content = (date: string, status: Deliverable["status"] = "not_started") =>
+    reminderLines([deal({ deliverables: [item({ due_date: date, status })] })], TODAY);
+  assert.equal(content("2026-12-28").length, 1, "tomorrow");
+  assert.equal(content("2026-12-29").length, 0);
+  assert.equal(content("2026-12-28", "posted").length, 0, "already done");
+  assert.equal(reminderLines([deal({ rights_terms: rights({ rights_end_date: "2027-01-03" }) })], TODAY).length, 1);
 });

@@ -1,5 +1,5 @@
-// What the landing page and the billing page show. Nothing enforces these limits yet: that starts with PayMongo,
-// because locking an account before its owner can pay would leave them stuck.
+// What the landing page and the billing page show. planAccess in domain.ts enforces the limits, only while
+// checkout is on, because locking an account before its owner can pay would leave them stuck.
 
 export const TRIAL_DAYS = 14;
 
@@ -14,6 +14,7 @@ export const PLANS = [
       "Up to 10 active deals at a time",
       "Deliverables, revisions and deadlines",
       "Payment and withholding tax tracking",
+      "Payment follow-up messages and Form 2307 tracker",
       "Usage-rights and exclusivity alerts",
       "Calendar and monthly income",
     ],

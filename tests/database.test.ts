@@ -176,3 +176,10 @@ test("a signed-in creator can't fill the database or storage by calling it direc
   assert.ifError((await ana.storage.from("avatars").upload(`${anaId}/photo`, photo, { upsert: true })).error);
   await ana.storage.from("avatars").remove([`${anaId}/photo`]);
 });
+
+test("the trial start date can't be moved", async () => {
+  const read = async () => (await ana.from("profiles").select("created_at").eq("user_id", anaId).single()).data!.created_at;
+  const before = await read();
+  assert.ifError((await ana.from("profiles").update({ created_at: "2099-01-01" }).eq("user_id", anaId)).error);
+  assert.equal(await read(), before);
+});
