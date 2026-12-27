@@ -4,8 +4,10 @@ import type { PaymentMethod } from "./plans";
 
 // shortcut: test keys only. Before going live, accept sk_live_, show next_action.code.image_url for QR Ph
 // (GCash already redirects), and check the `li` signature.
+// A test payment costs nothing, so on a live site it must be switched on deliberately.
 export const checkoutEnabled = () =>
-  Boolean(process.env.PAYMONGO_SECRET_KEY?.startsWith("sk_test_") && process.env.SUPABASE_SECRET_KEY);
+  Boolean(process.env.PAYMONGO_SECRET_KEY?.startsWith("sk_test_") && process.env.SUPABASE_SECRET_KEY) &&
+  (process.env.NODE_ENV !== "production" || process.env.ALLOW_TEST_CHECKOUT === "true");
 
 async function api(path: string, attributes?: object) {
   const response = await fetch(`https://api.paymongo.com/v1/${path}`, {

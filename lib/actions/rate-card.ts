@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { PLATFORMS } from "../domain";
+import { allowed, TOO_MANY } from "../rate-limit";
 import { rateCardSchema, serviceSchema, socialAccountSchema } from "../schemas";
 import { requireUser } from "../supabase";
 import { failed, fields, invalid, NOT_FOUND, type ActionResult } from "./result";
@@ -49,6 +50,7 @@ export async function uploadPhoto(formData: FormData): Promise<ActionResult> {
   if (!(photo instanceof File) || !photo.size) return { errors: { photo: ["Choose a photo first"] } };
   if (!PHOTO_TYPES.includes(photo.type) || photo.size > 2 * 1024 * 1024)
     return { errors: { photo: ["Use a JPG, PNG or WebP under 2 MB"] } };
+  if (!(await allowed("upload-photo", [userId, 20, 60]))) return TOO_MANY;
   const path = `${userId}/photo`;
   const bucket = supabase.storage.from("avatars");
   const { error } = await bucket.upload(path, photo, { upsert: true, contentType: photo.type });

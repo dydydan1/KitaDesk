@@ -15,6 +15,7 @@ export default function PrivacyPage() {
         <li>The deals you enter: brand contacts, fees, payments, deliverables, usage rights and notes.</li>
         <li>Your rate card: photo, bio, accounts, services and contact details.</li>
         <li>Records of plan payments: the plan, amount, date and PayMongo&apos;s reference number.</li>
+        <li>Short-lived, scrambled counts of sign-in and similar attempts, to stop password guessing.</li>
       </ul>
       <h2>How it&apos;s used</h2>
       <p>

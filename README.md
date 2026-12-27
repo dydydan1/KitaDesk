@@ -32,15 +32,30 @@ Locally, emails such as password resets don't leave your computer. Read them at 
 5. Authentication > Sign In / Providers > Email: turn on **Confirm email** and set the minimum password length to 8.
 6. Authentication > Rate Limits: raise the sign-in, verification and email limits. Logins reach Supabase from your
    server, so all users can share one per-IP limit.
-7. Check that your plan includes backups.
+7. Authentication > Sign In / Providers > Email: turn on **Secure password change**, and **Leaked password
+   protection** if your plan has it.
+8. **Don't turn on CAPTCHA** yet. The forms don't send a CAPTCHA answer, so nobody could sign up or log in.
+9. Check that your plan includes backups, and turn on two-factor login for your Supabase, GitHub, hosting,
+   email and PayMongo accounts.
 
 **App hosting**
 
-Set these where you host the app, then deploy. The app never needs the secret (service-role) key.
+Set these where you host the app, then deploy.
 
 - `NEXT_PUBLIC_SUPABASE_URL` (also needed at build time: the security headers allow photos from it)
 - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 - `NEXT_PUBLIC_SUPPORT_EMAIL`, shown publicly on the Privacy and Terms pages
+- `SUPABASE_SECRET_KEY`: **required.** Rate limiting uses it, and without it nobody can log in or sign up. It
+  skips all database protections, so keep it server-only and never give it a `NEXT_PUBLIC_` name.
+
+**Security notes**
+
+- Login, sign-up, password reset, account deletion, photo upload and payments are rate limited in
+  `lib/rate-limit.ts`. It trusts the `x-forwarded-for` header, which is safe on hosts such as Vercel that set it
+  themselves. On your own server, make the proxy overwrite it.
+- Someone can also call Supabase Auth directly, skipping these limits. Supabase's own limits cover that.
+- Test payments are off on a live site unless `ALLOW_TEST_CHECKOUT=true`. Set it only while testing the webhook:
+  anyone could mark a plan paid for free while it's on.
 
 **People**
 
@@ -51,7 +66,8 @@ Set these where you host the app, then deploy. The app never needs the secret (s
 ## PayMongo checkout (test mode)
 
 Set `SUPABASE_SECRET_KEY` and `PAYMONGO_SECRET_KEY` (`sk_test_...`) in `.env.local` and restart. The billing page then
-offers GCash and QR Ph payments on PayMongo's test pages. Don't scan test-mode QR codes: PayMongo says they move real money.
+offers GCash and QR Ph payments on PayMongo's test pages. A deployed site also needs
+`ALLOW_TEST_CHECKOUT=true`. Don't scan test-mode QR codes: PayMongo says they move real money.
 
 **Webhook.** It needs a public HTTPS address, so localhost can't receive it (use "Check payment" there). Once deployed:
 

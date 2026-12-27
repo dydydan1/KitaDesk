@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { allowed, clientIp, TOO_MANY } from "../rate-limit";
 import { emailSchema, loginSchema, newPasswordSchema, profileSchema, signupSchema } from "../schemas";
 import { createClient, requireUser } from "../supabase";
 import { failed, fields, invalid, type ActionResult } from "./result";
@@ -9,6 +10,10 @@ import { failed, fields, invalid, type ActionResult } from "./result";
 export async function logIn(formData: FormData): Promise<ActionResult> {
   const parsed = loginSchema.safeParse(fields(formData));
   if (!parsed.success) return invalid(parsed.error);
+  const ip = await clientIp();
+  const email = parsed.data.email.toLowerCase();
+  // Tight for one person in one place, looser for each alone so a stranger can't easily lock someone out.
+  if (!(await allowed("login", [`${email} ${ip}`, 8, 15], [ip, 50, 15], [email, 40, 60]))) return TOO_MANY;
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
   if (error?.code === "email_not_confirmed")
@@ -21,6 +26,7 @@ export async function logIn(formData: FormData): Promise<ActionResult> {
 export async function signUp(formData: FormData): Promise<ActionResult> {
   const parsed = signupSchema.safeParse(fields(formData));
   if (!parsed.success) return invalid(parsed.error);
+  if (!(await allowed("signup", [await clientIp(), 10, 60]))) return TOO_MANY;
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp(parsed.data);
   if (error?.code === "user_already_exists") return { message: "That email already has an account. Log in instead." };
@@ -34,6 +40,8 @@ export async function signUp(formData: FormData): Promise<ActionResult> {
 export async function requestPasswordReset(formData: FormData): Promise<ActionResult> {
   const parsed = emailSchema.safeParse(fields(formData));
   if (!parsed.success) return invalid(parsed.error);
+  // Per email too, so nobody can flood someone's inbox.
+  if (!(await allowed("reset-request", [await clientIp(), 10, 60], [parsed.data.email.toLowerCase(), 3, 60]))) return TOO_MANY;
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email);
   // The reply never changes, because an error here can reveal whether the email has an account.
@@ -44,6 +52,7 @@ export async function requestPasswordReset(formData: FormData): Promise<ActionRe
 export async function resetPassword(token_hash: string, formData: FormData): Promise<ActionResult> {
   const parsed = newPasswordSchema.safeParse(fields(formData));
   if (!parsed.success) return invalid(parsed.error);
+  if (!(await allowed("reset", [await clientIp(), 10, 60]))) return TOO_MANY;
   const supabase = await createClient();
   const { error: linkError } = await supabase.auth.verifyOtp({ type: "recovery", token_hash });
   if (linkError) return { message: "This link has expired or was already used. Request a new one below." };
@@ -62,6 +71,7 @@ export async function deleteAccount(formData: FormData): Promise<ActionResult> {
   const { supabase, userId } = await requireUser();
   const { data } = await supabase.auth.getUser();
   if (!data.user?.email) redirect("/login");
+  if (!(await allowed("delete-account", [userId, 5, 15]))) return TOO_MANY;
   const { error: passwordError } = await supabase.auth.signInWithPassword({
     email: data.user.email,
     password: String(formData.get("password") ?? ""),

@@ -156,3 +156,23 @@ test("creators can read their payments but can't write them or mark them paid", 
   await admin.rpc("record_payment", { intent, paid_amount: 19900 });
   assert.equal(await paidUntil(), first, "a repeated event adds nothing");
 });
+
+test("rate limits count attempts and only the server can touch them", async () => {
+  const admin = createClient(url, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
+  const hit = async (who: SupabaseClient, window_seconds = 60) =>
+    who.rpc("hit_rate_limit", { bucket: `test-${run}`, max_hits: 2, window_seconds });
+  assert.deepEqual([(await hit(admin)).data, (await hit(admin)).data, (await hit(admin)).data], [true, true, false]);
+  for (const outsider of [visitor, ana]) assert.ok((await hit(outsider)).error);
+  assert.ok((await ana.from("rate_limits").select("*")).error);
+});
+
+test("a signed-in creator can't fill the database or storage by calling it directly", async () => {
+  const huge = "x".repeat(70_000);
+  assert.ok((await ana.from("deals").update({ notes: huge }).eq("id", dealId)).error, "huge row");
+  const service = { name: "s", content_type: "other" };
+  assert.ok((await ana.from("rate_card_services").insert(Array.from({ length: 60 }, () => service))).error, "too many rows");
+  const photo = new Blob(["x"], { type: "image/png" });
+  assert.ok((await ana.storage.from("avatars").upload(`${anaId}/extra`, photo)).error, "extra file");
+  assert.ifError((await ana.storage.from("avatars").upload(`${anaId}/photo`, photo, { upsert: true })).error);
+  await ana.storage.from("avatars").remove([`${anaId}/photo`]);
+});
