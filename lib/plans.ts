@@ -1,0 +1,32 @@
+// What the landing page and the billing page show. Nothing enforces these limits yet: that starts with PayMongo,
+// because locking an account before its owner can pay would leave them stuck.
+
+export const TRIAL_DAYS = 14;
+
+/** Monthly prices in Philippine pesos. */
+export const PLANS = [
+  {
+    id: "creator",
+    name: "Creator",
+    price: 199,
+    summary: "For creators with a few brand deals going at once.",
+    features: [
+      "Up to 10 active deals at a time",
+      "Deliverables, revisions and deadlines",
+      "Payment and withholding tax tracking",
+      "Usage-rights and exclusivity alerts",
+      "Calendar and monthly income",
+    ],
+  },
+  {
+    id: "premium",
+    name: "Premium",
+    price: 499,
+    summary: "For creators who pitch often and juggle many brands.",
+    features: ["Everything in Creator", "Unlimited active deals", "A public rate card with your own link"],
+  },
+] as const;
+
+/** Keys are PayMongo's names for them. */
+export const PAYMENT_METHODS = { gcash: "GCash", qrph: "QR Ph" } as const;
+export type PaymentMethod = keyof typeof PAYMENT_METHODS;

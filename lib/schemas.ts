@@ -49,9 +49,11 @@ export const loginSchema = z.object({
   email: z.email("Enter an email like name@example.com"),
   password: z.string().min(1, "Enter your password"),
 });
-export const signupSchema = loginSchema.extend({
+export const newPasswordSchema = z.object({
   password: z.string().min(8, "Use at least 8 characters").max(72, "Use 72 characters or fewer"),
 });
+export const signupSchema = loginSchema.extend(newPasswordSchema.shape);
+export const emailSchema = loginSchema.pick({ email: true });
 
 export const profileSchema = z.object({
   display_name: required("your display name", 80),

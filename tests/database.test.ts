@@ -13,11 +13,12 @@ const run = crypto.randomUUID().slice(0, 8);
 const TABLES = ["profiles", "deals", "deliverables", "rights_terms", "activity_events", "rate_card_services"];
 
 const visitor = client();
+const benPassword = crypto.randomUUID();
 let ana: SupabaseClient, ben: SupabaseClient, anaId: string, benId: string, dealId: string;
 
-async function newCreator(name: string): Promise<[SupabaseClient, string]> {
+async function newCreator(name: string, password: string = crypto.randomUUID()): Promise<[SupabaseClient, string]> {
   const supabase = client();
-  const { data, error } = await supabase.auth.signUp({ email: `${name}-${run}@example.com`, password: crypto.randomUUID() });
+  const { data, error } = await supabase.auth.signUp({ email: `${name}-${run}@example.com`, password });
   assert.ifError(error);
   assert.ifError((await supabase.from("profiles").insert({ display_name: name })).error);
   return [supabase, data.user!.id];
@@ -31,7 +32,7 @@ async function insertDeal(supabase: SupabaseClient, fields: object = {}): Promis
 }
 
 before(async () => {
-  [[ana, anaId], [ben, benId]] = await Promise.all([newCreator("ana"), newCreator("ben")]);
+  [[ana, anaId], [ben, benId]] = await Promise.all([newCreator("ana"), newCreator("ben", benPassword)]);
   dealId = await insertDeal(ana, { gross_fee: 5000, brand_contact_email: "client@example.com" });
   for (const [table, row] of [
     ["deliverables", { deal_id: dealId, content_type: "ugc_video" }],
@@ -136,4 +137,37 @@ test("photos can only go in the owner's folder, as images", async () => {
   assert.ok((await visitor.storage.from("avatars").upload(`${anaId}/x`, png)).error);
   const html = new Blob(["<script>"], { type: "text/html" });
   assert.ok((await ana.storage.from("avatars").upload(`${anaId}/page`, html)).error);
+});
+
+// Last, because it removes ben.
+test("deleting an account removes only that account", async () => {
+  assert.ok((await visitor.rpc("delete_own_account")).error, "visitors can't call it");
+  await insertDeal(ben);
+  assert.ifError((await ben.rpc("delete_own_account")).error);
+  for (const table of TABLES) assert.deepEqual((await ben.from(table).select("*")).data, [], `ben's ${table} are gone`);
+  const login = await client().auth.signInWithPassword({ email: `ben-${run}@example.com`, password: benPassword });
+  assert.equal(login.error?.code, "invalid_credentials");
+  assert.ok((await ana.from("deals").select("id")).data!.length, "ana keeps her deals");
+});
+
+test("creators can read their payments but can't write them or mark them paid", async () => {
+  const admin = createClient(url, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false } });
+  const intent = `pi_${run}`;
+  const row = { user_id: anaId, plan: "creator", amount: 19900, payment_intent_id: intent, checkout_url: "https://pm.test" };
+  assert.ifError((await admin.from("payments").insert(row)).error);
+  const paidUntil = async () => (await ana.from("payments").select("paid_until").single()).data!.paid_until;
+
+  assert.ok((await ana.from("payments").insert({ ...row, payment_intent_id: `${intent}-fake` })).error, "insert");
+  assert.ok((await ana.from("payments").update({ paid_until: "2099-01-01" }).eq("user_id", anaId)).error, "update");
+  assert.ok((await ana.rpc("record_payment", { intent, paid_amount: 19900 })).error, "rpc");
+  assert.deepEqual((await ben.from("payments").select("*")).data, []);
+  assert.ok((await visitor.from("payments").select("*")).error);
+
+  await admin.rpc("record_payment", { intent, paid_amount: 100 });
+  assert.equal(await paidUntil(), null, "wrong amount");
+  await admin.rpc("record_payment", { intent, paid_amount: 19900 });
+  const first = await paidUntil();
+  assert.ok(first);
+  await admin.rpc("record_payment", { intent, paid_amount: 19900 });
+  assert.equal(await paidUntil(), first, "a repeated event adds nothing");
 });

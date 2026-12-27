@@ -168,6 +168,7 @@ export async function saveRights(dealId: string, formData: FormData): Promise<Ac
 }
 
 export async function addSampleDeals(): Promise<ActionResult> {
+  if (process.env.NODE_ENV === "production") return { message: "Sample deals are only available in development." };
   const { supabase } = await requireUser();
   const { today } = await getProfile();
   if ((await getDeals()).length) return { message: "You already have deals, so samples weren't added." };

@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC = /^\/(login|signup|auth|r)(\/|$)/;
+const PUBLIC = /^\/($|(login|signup|forgot-password|reset-password|privacy|terms|auth|r|api\/paymongo)(\/|$))/;
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -24,6 +24,12 @@ export async function proxy(request: NextRequest) {
   const { data } = await supabase.auth.getClaims();
   if (!data && !PUBLIC.test(request.nextUrl.pathname)) {
     return NextResponse.redirect(new URL("/login", request.url));
+  }
+  if (data && request.nextUrl.pathname === "/") {
+    const redirect = NextResponse.redirect(new URL("/dashboard", request.url));
+    // Without the refreshed cookies the browser would keep a spent token and be logged out later.
+    for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
+    return redirect;
   }
   return response;
 }

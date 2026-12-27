@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+import { findTestUrl, validSignature } from "../lib/paymongo.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -177,4 +179,14 @@ test("payment, deliverable, rights and link-name forms", () => {
 
   assert.equal(slugSchema.parse(" Bea-Santos "), "bea-santos");
   for (const bad of ["ab", "-abc", "abc-", "a--b", "a/b", "a b c"]) assert.equal(slugSchema.safeParse(bad).success, false, bad);
+});
+
+test("only a correctly signed PayMongo webhook is accepted, and the test link is found wherever it is", () => {
+  const sign = (body: string) => createHmac("sha256", "whsk").update(`1.${body}`).digest("hex");
+  assert.ok(validSignature(`t=1,te=${sign("{}")},li=`, "{}", "whsk"));
+  assert.ok(!validSignature(`t=1,te=${sign("{}")},li=`, '{"a":1}', "whsk"), "changed body");
+  assert.ok(!validSignature(`t=1,te=,li=${sign("{}")}`, "{}", "whsk"), "live signature");
+  assert.ok(!validSignature(null, "{}", "whsk"));
+  assert.equal(findTestUrl({ attributes: { next_action: { code: { test_url: "https://pm.test/x" } } } }), "https://pm.test/x");
+  assert.equal(findTestUrl({ next_action: { test_url: "javascript:alert(1)" } }), undefined);
 });

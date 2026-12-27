@@ -12,6 +12,10 @@ export default function SignupPage() {
       <Form action={signUp}>
         <Field label="Email" name="email" type="email" autoComplete="email" />
         <Field label="Password" name="password" type="password" autoComplete="new-password" hint="At least 8 characters" />
+        <p className="text-sm text-muted">
+          By creating an account you agree to the <Link href="/terms" className="link">Terms</Link> and{" "}
+          <Link href="/privacy" className="link">Privacy</Link> notice.
+        </p>
         <Submit>Create account</Submit>
       </Form>
       <p className="mt-8 text-muted">Already have an account? <Link href="/login" className="link">Log in</Link></p>

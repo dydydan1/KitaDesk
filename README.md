@@ -17,14 +17,57 @@ You need Node 22.18+ and Docker Desktop (running).
 
 `npm run db:stop` stops the database and keeps its data. `npx supabase db reset` wipes it.
 
-## Use a hosted Supabase project
+Locally, emails such as password resets don't leave your computer. Read them at http://127.0.0.1:54324.
 
-1. `npx supabase login`, `npx supabase link`, then `npx supabase db push`.
-2. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` where you host the app.
-3. In Authentication > URL Configuration, set the site URL and add `https://your-domain/auth/callback` as a redirect URL.
-4. Before real users sign up, connect your own SMTP server. Supabase's built-in email is only for testing.
+## Before real users
 
-The app never needs the secret (service-role) key.
+**Supabase project**
+
+1. `npx supabase login`, `npx supabase link`, then `npx supabase db push` to create the tables. Don't run
+   `supabase config push`: `config.jsonc` holds local settings.
+2. Authentication > URL Configuration: set **Site URL** to your live address, without a trailing slash. Email links use it.
+3. Authentication > Emails: connect your own SMTP server. Supabase's built-in email is only for testing.
+4. Authentication > Emails > Templates: paste `supabase/templates/confirmation.html` into **Confirm signup** and
+   `supabase/templates/recovery.html` into **Reset password**. Password reset doesn't work with the default template.
+5. Authentication > Sign In / Providers > Email: turn on **Confirm email** and set the minimum password length to 8.
+6. Authentication > Rate Limits: raise the sign-in, verification and email limits. Logins reach Supabase from your
+   server, so all users can share one per-IP limit.
+7. Check that your plan includes backups.
+
+**App hosting**
+
+Set these where you host the app, then deploy. The app never needs the secret (service-role) key.
+
+- `NEXT_PUBLIC_SUPABASE_URL` (also needed at build time: the security headers allow photos from it)
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+- `NEXT_PUBLIC_SUPPORT_EMAIL`, shown publicly on the Privacy and Terms pages
+
+**People**
+
+- Have `app/privacy` and `app/terms` reviewed by someone who knows the Philippine Data Privacy Act. They are plain
+  drafts of what the app does, not legal advice.
+- On the live site, sign up with a real email, confirm it, reset the password, then delete the account.
+
+## PayMongo checkout (test mode)
+
+Set `SUPABASE_SECRET_KEY` and `PAYMONGO_SECRET_KEY` (`sk_test_...`) in `.env.local` and restart. The billing page then
+offers GCash and QR Ph payments on PayMongo's test pages. Don't scan test-mode QR codes: PayMongo says they move real money.
+
+**Webhook.** It needs a public HTTPS address, so localhost can't receive it (use "Check payment" there). Once deployed:
+
+1. In PayMongo, in test mode, open Developers, then Webhooks, and add an endpoint.
+2. URL: `https://YOUR-DOMAIN/api/paymongo/webhook`. Event: `payment.paid`.
+3. Put its signing secret in `PAYMONGO_WEBHOOK_SECRET` where the app is hosted, and redeploy.
+
+On a hosted Supabase, run `npx supabase db push` for the payments table.
+
+**Before real money:**
+
+- Register the business with DTI or SEC and BIR; PayMongo gives live keys only to registered accounts.
+- Accept `sk_live_` keys, show the QR Ph image and check the live signature (see the note in `lib/paymongo.ts`).
+- Enforce the trial and plan limits, which nothing does today.
+- Update the "payment isn't open" wording on the landing page and Terms.
+- Don't leave test keys on the live site: anyone could mark a plan paid with a test payment.
 
 ## Checks
 

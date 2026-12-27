@@ -1,9 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { loginSchema, profileSchema, signupSchema } from "../schemas";
+import { emailSchema, loginSchema, newPasswordSchema, profileSchema, signupSchema } from "../schemas";
 import { createClient, requireUser } from "../supabase";
 import { failed, fields, invalid, type ActionResult } from "./result";
 
@@ -13,7 +12,7 @@ export async function logIn(formData: FormData): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
   if (error?.code === "email_not_confirmed")
-    return { message: "Confirm your email first. Open the link we sent you, then log in." };
+    return { message: "Confirm your email first. Open the link we sent you, or sign up again to get a new one." };
   if (error?.code === "invalid_credentials") return { message: "That email and password don't match an account." };
   if (error) return { message: "Couldn't log you in. Wait a moment, then try again." };
   redirect("/dashboard");
@@ -23,16 +22,60 @@ export async function signUp(formData: FormData): Promise<ActionResult> {
   const parsed = signupSchema.safeParse(fields(formData));
   if (!parsed.success) return invalid(parsed.error);
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({
-    ...parsed.data,
-    options: { emailRedirectTo: `${(await headers()).get("origin")}/auth/callback` },
-  });
+  const { data, error } = await supabase.auth.signUp(parsed.data);
   if (error?.code === "user_already_exists") return { message: "That email already has an account. Log in instead." };
   if (error?.code === "weak_password") return { errors: { password: ["Choose a stronger password"] } };
   if (error) return { message: "Couldn't create your account. Wait a moment, then try again." };
   // No session means the project requires email confirmation.
   if (!data.session) return { ok: true, message: "Check your email and open the link to finish signing up." };
   redirect("/onboarding");
+}
+
+export async function requestPasswordReset(formData: FormData): Promise<ActionResult> {
+  const parsed = emailSchema.safeParse(fields(formData));
+  if (!parsed.success) return invalid(parsed.error);
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email);
+  // The reply never changes, because an error here can reveal whether the email has an account.
+  if (error) console.error(error);
+  return { ok: true, message: "If that email has an account, a link is on its way. Check your spam folder too." };
+}
+
+export async function resetPassword(token_hash: string, formData: FormData): Promise<ActionResult> {
+  const parsed = newPasswordSchema.safeParse(fields(formData));
+  if (!parsed.success) return invalid(parsed.error);
+  const supabase = await createClient();
+  const { error: linkError } = await supabase.auth.verifyOtp({ type: "recovery", token_hash });
+  if (linkError) return { message: "This link has expired or was already used. Request a new one below." };
+  const { error } = await supabase.auth.updateUser(parsed.data);
+  // Choosing the current password again is fine: they can log in with it.
+  if (error && error.code !== "same_password") {
+    await supabase.auth.signOut({ scope: "local" });
+    return { message: "That password wasn't accepted. Request a new link below and choose a stronger one." };
+  }
+  // Whoever else was logged in shouldn't stay in after a reset.
+  await supabase.auth.signOut({ scope: "others" });
+  redirect("/dashboard");
+}
+
+export async function deleteAccount(formData: FormData): Promise<ActionResult> {
+  const { supabase, userId } = await requireUser();
+  const { data } = await supabase.auth.getUser();
+  if (!data.user?.email) redirect("/login");
+  const { error: passwordError } = await supabase.auth.signInWithPassword({
+    email: data.user.email,
+    password: String(formData.get("password") ?? ""),
+  });
+  if (passwordError) return { errors: { password: ["That isn't your current password"] } };
+  // Files don't cascade with the database rows, so the photo goes first.
+  const { error: photoError } = await supabase.storage.from("avatars").remove([`${userId}/photo`]);
+  const { error } = photoError ? { error: photoError } : await supabase.rpc("delete_own_account");
+  if (error) {
+    console.error(error);
+    return { message: "Your account wasn't deleted. Try again." };
+  }
+  await supabase.auth.signOut({ scope: "local" });
+  redirect("/login?deleted=1");
 }
 
 export async function logOut() {

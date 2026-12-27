@@ -124,6 +124,7 @@ export type Profile = {
   rate_card_notes: string | null;
   contact_email: string | null;
   contact_url: string | null;
+  created_at: string;
 };
 
 export type Deliverable = {
