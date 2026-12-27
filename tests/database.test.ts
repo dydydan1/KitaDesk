@@ -1,0 +1,139 @@
+// Runs against the local Supabase as real signed-in users. Never point this at production: it creates accounts.
+import assert from "node:assert/strict";
+import { before, test } from "node:test";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { DEAL_STATUSES, TRANSITIONS, type DealStatus } from "../lib/domain.ts";
+import { sampleDeals } from "../lib/sample-deals.ts";
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+assert.match(url, /^http:\/\/(127\.0\.0\.1|localhost):/, "test:db only runs against a local Supabase");
+
+const client = () => createClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, { auth: { persistSession: false } });
+const run = crypto.randomUUID().slice(0, 8);
+const TABLES = ["profiles", "deals", "deliverables", "rights_terms", "activity_events", "rate_card_services"];
+
+const visitor = client();
+let ana: SupabaseClient, ben: SupabaseClient, anaId: string, benId: string, dealId: string;
+
+async function newCreator(name: string): Promise<[SupabaseClient, string]> {
+  const supabase = client();
+  const { data, error } = await supabase.auth.signUp({ email: `${name}-${run}@example.com`, password: crypto.randomUUID() });
+  assert.ifError(error);
+  assert.ifError((await supabase.from("profiles").insert({ display_name: name })).error);
+  return [supabase, data.user!.id];
+}
+
+async function insertDeal(supabase: SupabaseClient, fields: object = {}): Promise<string> {
+  const { data, error } = await supabase
+    .from("deals").insert({ brand_name: "Private Brand", campaign_title: "Secret", ...fields }).select("id").single();
+  assert.ifError(error);
+  return data!.id;
+}
+
+before(async () => {
+  [[ana, anaId], [ben, benId]] = await Promise.all([newCreator("ana"), newCreator("ben")]);
+  dealId = await insertDeal(ana, { gross_fee: 5000, brand_contact_email: "client@example.com" });
+  for (const [table, row] of [
+    ["deliverables", { deal_id: dealId, content_type: "ugc_video" }],
+    ["rights_terms", { deal_id: dealId }],
+    ["rate_card_services", { name: "Reel", content_type: "instagram_reel", starting_price: 8000 }],
+    ["rate_card_services", { name: "Hidden service", content_type: "other", is_visible: false }],
+  ] as const) assert.ifError((await ana.from(table).insert(row)).error);
+});
+
+test("another creator can't read, change or delete anything", async () => {
+  for (const table of TABLES) {
+    assert.ok((await ana.from(table).select("*").eq("user_id", anaId)).data!.length, `ana sees her ${table}`);
+    assert.deepEqual((await ben.from(table).select("*").eq("user_id", anaId)).data, [], `ben reads ${table}`);
+    if (table === "activity_events") continue;
+    const stamp = { updated_at: "2000-01-01" };
+    assert.deepEqual((await ben.from(table).update(stamp).eq("user_id", anaId).select()).data, [], `ben updates ${table}`);
+    assert.deepEqual((await ben.from(table).delete().eq("user_id", anaId).select()).data, [], `ben deletes ${table}`);
+  }
+});
+
+test("another creator can't add rows to a deal or in someone's name", async () => {
+  const attempts = [
+    ben.from("deliverables").insert({ deal_id: dealId, content_type: "other" }),
+    ben.from("deliverables").insert({ deal_id: dealId, content_type: "other", user_id: anaId }),
+    ben.from("rights_terms").upsert({ deal_id: dealId, rights_type: "paid_usage" }, { onConflict: "deal_id,user_id" }),
+    ben.from("deals").insert({ brand_name: "x", campaign_title: "x", user_id: anaId }),
+    ana.from("deals").update({ user_id: benId }).eq("id", dealId),
+  ];
+  for (const [i, { error }] of (await Promise.all(attempts)).entries()) assert.ok(error, `attempt ${i} must fail`);
+});
+
+test("visitors can't touch any table, and activity can't be forged", async () => {
+  for (const table of TABLES) assert.ok((await visitor.from(table).select("*")).error, `visitor reads ${table}`);
+  assert.ok((await visitor.from("deals").insert({ brand_name: "x", campaign_title: "x" })).error);
+  assert.ok((await ana.from("activity_events").insert({ user_id: anaId, deal_id: dealId, event_type: "x" })).error);
+  assert.ok((await ana.from("activity_events").delete().eq("deal_id", dealId)).error);
+});
+
+test("the public rate card shows only published, visible, public fields", async () => {
+  const slug = `ana-${run}`;
+  const read = async (who: SupabaseClient) => (await who.rpc("get_public_rate_card", { slug })).data;
+  assert.ok((await ana.from("profiles").update({ rate_card_is_published: true }).eq("user_id", anaId)).error, "needs a slug");
+  assert.ifError((await ana.from("profiles").update({ rate_card_slug: slug, contact_email: "ana@example.com" }).eq("user_id", anaId)).error);
+  assert.equal(await read(visitor), null, "unpublished");
+
+  await ana.from("profiles").update({ rate_card_is_published: true }).eq("user_id", anaId);
+  const card = await read(visitor);
+  assert.deepEqual(Object.keys(card).sort(), [
+    "bio", "contact_email", "contact_url", "display_name", "headline", "photo_url", "rate_card_notes", "services", "social_accounts",
+  ]);
+  assert.deepEqual(card.services.map((s: { name: string }) => s.name), ["Reel"]);
+  assert.deepEqual(Object.keys(card.services[0]).sort(), ["content_type", "currency", "description", "name", "starting_price"]);
+  assert.doesNotMatch(JSON.stringify(card), /Private Brand|Secret|client@example|Hidden service/);
+
+  assert.ok((await ben.from("profiles").update({ rate_card_slug: slug }).eq("user_id", benId)).error, "slug is unique");
+  assert.ok((await ana.from("profiles").update({ contact_url: "javascript:alert(1)" }).eq("user_id", anaId)).error);
+  await ana.from("profiles").update({ rate_card_is_published: false }).eq("user_id", anaId);
+  assert.equal(await read(visitor), null, "unpublished again");
+});
+
+test("the database allows exactly the transitions the app offers", async () => {
+  const statuses = Object.keys(DEAL_STATUSES) as DealStatus[];
+  const row = (status: DealStatus) => ({
+    status, paid_at: "2026-12-01", net_received: 1, archive_reason: status === "archived" ? "lost" : null,
+  });
+  await Promise.all(statuses.map(async (from) => {
+    for (const to of statuses.filter((s) => s !== from)) {
+      const id = await insertDeal(ana, row(from));
+      const { error } = await ana.from("deals").update(row(to)).eq("id", id);
+      assert.equal(!error, TRANSITIONS[from].includes(to), `${from} to ${to}`);
+    }
+  }));
+});
+
+test("archiving needs a reason, paid needs a payment, and both are logged", async () => {
+  const id = await insertDeal(ana);
+  const move = (fields: object) => ana.from("deals").update(fields).eq("id", id);
+  assert.ok((await move({ status: "archived" })).error);
+  for (const status of ["negotiating", "confirmed", "creating", "posted"]) assert.ifError((await move({ status })).error);
+  assert.ok((await move({ status: "paid" })).error);
+  assert.ifError((await move({ status: "paid", paid_at: "2026-12-27", net_received: 4900 })).error);
+  const { data } = await ana.from("activity_events").select("event_type").eq("deal_id", id);
+  const types = data!.map((e) => e.event_type);
+  assert.equal(types.filter((t) => t === "status_changed").length, 5);
+  assert.equal(types.filter((t) => t === "payment_received").length, 1);
+  assert.equal(types.filter((t) => t === "deal_created").length, 1);
+});
+
+test("sample deals load", async () => {
+  const { deals, deliverables, rights } = sampleDeals("2026-12-27");
+  for (const [table, rows] of [["deals", deals], ["deliverables", deliverables], ["rights_terms", rights]] as const)
+    assert.ifError((await ben.from(table).insert(rows)).error);
+  // The app reads rights as one object per deal. A list here silently hides every expiry alert.
+  const { data } = await ben.from("deals").select("rights_terms(*)").eq("id", rights[0].deal_id).single();
+  assert.equal((data!.rights_terms as unknown as { deal_id: string }).deal_id, rights[0].deal_id);
+});
+
+test("photos can only go in the owner's folder, as images", async () => {
+  const png = new Blob([new Uint8Array(8)], { type: "image/png" });
+  assert.ifError((await ana.storage.from("avatars").upload(`${anaId}/photo`, png, { upsert: true })).error);
+  assert.ok((await ben.storage.from("avatars").upload(`${anaId}/photo`, png, { upsert: true })).error);
+  assert.ok((await visitor.storage.from("avatars").upload(`${anaId}/x`, png)).error);
+  const html = new Blob(["<script>"], { type: "text/html" });
+  assert.ok((await ana.storage.from("avatars").upload(`${anaId}/page`, html)).error);
+});

@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+/* Ube for structure, mango only for the main action, and red/green only for money and deadline states. */
+@theme {
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-paper: #f6f5fa;
+  --color-ink: #1f1630;
+  --color-muted: #655c77;
+  --color-line: #dfdae9;
+  --color-control: #8d83a1;
+  --color-ube: #4a2480;
+  --color-ube-dark: #371863;
+  --color-ube-soft: #ece5f7;
+  --color-mango: #ffc233;
+  --color-mango-dark: #f5b000;
+  --color-mango-soft: #fff1cc;
+  --color-amber: #7a4b00;
+  --color-leaf: #166b3f;
+  --color-leaf-soft: #dff3e6;
+  --color-sili: #b3261e;
+  --color-sili-soft: #fce6e3;
+
+  --font-sans: var(--font-figtree), system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-figtree), sans-serif;
+
+  --radius-control: 0.5rem;
+  --radius-panel: 0.875rem;
+}
+
+@layer base {
+  body {
+    @apply bg-paper text-ink font-sans antialiased;
+  }
+  h1, h2, h3 {
+    @apply font-display font-semibold text-balance;
+  }
+  h1 {
+    @apply text-3xl;
+  }
+  h2 {
+    @apply text-xl;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ube;
+  }
+  summary {
+    @apply cursor-pointer;
+  }
+  dialog::backdrop {
+    background: rgb(31 22 48 / 0.5);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-control px-4 py-2 font-semibold transition-colors disabled:opacity-60;
+  }
+  .btn-main {
+    @apply bg-mango text-ink hover:bg-mango-dark;
+  }
+  .btn-solid {
+    @apply bg-ube text-white hover:bg-ube-dark;
+  }
+  .btn-quiet {
+    @apply border border-control bg-white text-ink hover:bg-ube-soft;
+  }
+  .btn-danger {
+    @apply border border-sili bg-white text-sili hover:bg-sili-soft;
+  }
+  .link {
+    @apply font-semibold text-ube underline underline-offset-4 hover:text-ube-dark;
+  }
+  /* 16px text keeps iOS from zooming the page when a field is focused. */
+  .input {
+    @apply block min-h-11 w-full rounded-control border border-control bg-white px-3 py-2 text-base text-ink aria-invalid:border-2 aria-invalid:border-sili;
+  }
+  .panel {
+    @apply rounded-panel border border-line bg-white;
+  }
+}
