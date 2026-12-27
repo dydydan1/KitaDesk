@@ -83,3 +83,15 @@ export const ExternalLink = ({ href, children }: { href: string; children: React
     <span className="sr-only"> (opens in a new tab)</span>
   </a>
 );
+
+export function PremiumOnly({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <>
+      <PageHeader title={title} />
+      <div className="panel max-w-2xl space-y-4 p-5 sm:p-6">
+        <p>{children}</p>
+        <Link href="/billing" className="btn btn-main">Get Premium</Link>
+      </div>
+    </>
+  );
+}

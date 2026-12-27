@@ -36,7 +36,9 @@ export default async function IncomePage({ searchParams }: PageProps<"/income">)
 
   return (
     <>
-      <PageHeader title="Income" />
+      <PageHeader title="Income">
+        <Link href="/reports" className="btn btn-quiet">Reports</Link>
+      </PageHeader>
       <dl className="mb-8 grid grid-cols-2 gap-x-6 gap-y-5 border-y border-line py-5 lg:grid-cols-4">
         {([
           ["Expected this month", totals.expected, ""],

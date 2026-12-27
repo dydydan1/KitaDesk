@@ -183,3 +183,10 @@ test("the trial start date can't be moved", async () => {
   assert.ifError((await ana.from("profiles").update({ created_at: "2099-01-01" }).eq("user_id", anaId)).error);
   assert.equal(await read(), before);
 });
+
+test("rate card style is limited to known colors and three links", async () => {
+  const save = (row: object) => ana.from("profiles").update(row).eq("user_id", anaId);
+  assert.ifError((await save({ rate_card_color: "navy", work_links: ["https://example.com"] })).error);
+  assert.ok((await save({ rate_card_color: "pink" })).error);
+  assert.ok((await save({ work_links: ["https://a.com", "https://b.com", "https://c.com", "https://d.com"] })).error);
+});

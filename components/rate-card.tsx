@@ -1,4 +1,4 @@
-import { CONTENT_TYPES, formatMoney, PLATFORMS, type RateCard } from "@/lib/domain";
+import { CARD_COLORS, CONTENT_TYPES, formatMoney, PLATFORMS, type RateCard } from "@/lib/domain";
 
 /** The sheet a creator prints or saves as PDF. Everything on it is what a brand will see. */
 export function RateCardSheet({ card }: { card: RateCard }) {
@@ -7,7 +7,7 @@ export function RateCardSheet({ card }: { card: RateCard }) {
       aria-label="Rate card preview"
       className="overflow-hidden rounded-panel border border-line bg-white [print-color-adjust:exact] print:rounded-none print:border-0"
     >
-      <header className="flex items-center gap-5 bg-ube p-6 text-white">
+      <header className={`flex items-center gap-5 p-6 text-white ${CARD_COLORS[card.rate_card_color][1]}`}>
         {card.photo_url && (
           // eslint-disable-next-line @next/next/no-img-element -- small, already-sized upload from Supabase Storage
           <img src={card.photo_url} alt="" className="size-24 shrink-0 rounded-full object-cover" />
@@ -62,6 +62,16 @@ export function RateCardSheet({ card }: { card: RateCard }) {
                       </span>
                     )}
                   </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {card.work_links.length > 0 && (
+            <section>
+              <h3 className="mb-1 text-lg">Past work</h3>
+              <ul>
+                {card.work_links.filter((link) => /^https?:\/\//i.test(link)).map((link) => (
+                  <li key={link}><a href={link} target="_blank" rel="noopener noreferrer" className="link">{link}</a></li>
                 ))}
               </ul>
             </section>

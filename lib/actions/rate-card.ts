@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { PLATFORMS } from "../domain";
 import { allowed, TOO_MANY } from "../rate-limit";
-import { rateCardSchema, serviceSchema, socialAccountSchema } from "../schemas";
+import { rateCardSchema, rateStyleSchema, serviceSchema, socialAccountSchema } from "../schemas";
 import { requireUser } from "../supabase";
 import { failed, fields, invalid, NOT_FOUND, type ActionResult } from "./result";
 
@@ -42,6 +42,17 @@ export async function saveRateCard(formData: FormData): Promise<ActionResult> {
     .eq("user_id", userId);
   if (error) return failed(error);
   return saved("Rate card saved.");
+}
+
+export async function saveRateStyle(formData: FormData): Promise<ActionResult> {
+  const { supabase, userId } = await requireUser();
+  const parsed = rateStyleSchema.safeParse(fields(formData));
+  if (!parsed.success) return invalid(parsed.error);
+  const { rate_card_color, ...links } = parsed.data;
+  const work_links = [...new Set(Object.values(links).filter((link) => link !== null))];
+  const { error } = await supabase.from("profiles").update({ rate_card_color, work_links }).eq("user_id", userId);
+  if (error) return failed(error);
+  return saved("Style saved.");
 }
 
 export async function uploadPhoto(formData: FormData): Promise<ActionResult> {

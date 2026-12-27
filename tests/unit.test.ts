@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   addDays, addMonths, attentionItems, calendarEvents, expiryState, filterDeals, formatDate, formatMoney, incomeTotals,
-  activeDealCount, followUpMessages, nearestDeadline, paymentState, planAccess, relativeDay, reminderLines, suggestedStatus, todayIn, type Deal, type Deliverable, type Rights,
+  activeDealCount, brandReport, followUpMessages, paidInYear, quoteTotals, toCsv, nearestDeadline, paymentState, planAccess, relativeDay, reminderLines, suggestedStatus, todayIn, type Deal, type Deliverable, type Rights,
 } from "../lib/domain.ts";
 import { sampleDeals } from "../lib/sample-deals.ts";
 import { dealSchema, deliverableSchema, paymentSchema, rightsSchema } from "../lib/schemas.ts";
@@ -189,10 +189,10 @@ test("only a correctly signed PayMongo webhook is accepted, and the test link is
 });
 
 test("plan access: trial, each plan, and after the trial", () => {
-  assert.deepEqual(planAccess(TODAY, undefined, TODAY), { maxActive: Infinity, rateCard: true });
-  assert.deepEqual(planAccess("2026-12-26", undefined, TODAY), { maxActive: 0, rateCard: false });
-  assert.deepEqual(planAccess("2026-12-26", "creator", TODAY), { maxActive: 10, rateCard: false });
-  assert.deepEqual(planAccess("2026-12-26", "premium", TODAY), { maxActive: Infinity, rateCard: true });
+  assert.deepEqual(planAccess(TODAY, undefined, TODAY), { maxActive: Infinity, premium: true });
+  assert.deepEqual(planAccess("2026-12-26", undefined, TODAY), { maxActive: 0, premium: false });
+  assert.deepEqual(planAccess("2026-12-26", "creator", TODAY), { maxActive: 10, premium: false });
+  assert.deepEqual(planAccess("2026-12-26", "premium", TODAY), { maxActive: Infinity, premium: true });
   assert.equal(activeDealCount([deal(), deal({ status: "posted" }), deal({ status: "paid" }), deal({ status: "archived" })]), 2);
 });
 
@@ -218,4 +218,29 @@ test("reminders mention an item only on its notice days", () => {
   assert.equal(content("2026-12-29").length, 0);
   assert.equal(content("2026-12-28", "posted").length, 0, "already done");
   assert.equal(reminderLines([deal({ rights_terms: rights({ rights_end_date: "2027-01-03" }) })], TODAY).length, 1);
+});
+
+test("quote totals stay exact and never mix currencies", () => {
+  const lines = [
+    { name: "Reel", quantity: 3, price: 0.1, currency: "PHP" as const },
+    { name: "Video", quantity: 1, price: 100, currency: "USD" as const },
+    { name: "Skipped", quantity: 0, price: 999, currency: "PHP" as const },
+  ];
+  const [php, usd] = quoteTotals(lines, [{ label: "Usage", percent: 50 }, { label: "Rush", percent: 0 }]);
+  assert.deepEqual([php.subtotal, php.total, php.extras.length], [0.3, 0.45, 1]);
+  assert.equal(usd.total, 150);
+});
+
+test("brand report: totals, days to pay, late payments", () => {
+  const paid = deal({ paid_at: "2026-12-11", net_received: 100, invoice_date: "2026-12-01", payment_due_date: "2026-12-05" });
+  const late = deal({ brand_name: "brand ", gross_fee: 50, payment_due_date: "2026-12-20" });
+  assert.deepEqual(brandReport([paid, late], TODAY), [
+    { brand: "Brand", currency: "PHP", deals: 2, late: 2, paid: 100, daysToPay: 10 },
+  ]);
+  assert.equal(paidInYear([paid, late], "2026", TODAY).length, 1);
+  assert.equal(paidInYear([paid], "2027", TODAY).length, 0);
+});
+
+test("CSV quotes text and disarms spreadsheet formulas", () => {
+  assert.equal(toCsv([['=HYPERLINK("x")', "a,b", -5, null]]), `"'=HYPERLINK(""x"")","a,b","-5",""`);
 });

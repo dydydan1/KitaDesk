@@ -4,9 +4,9 @@ import { ConfirmButton, Field, Form, Select, Submit, TextArea } from "@/componen
 import { PrintButton } from "@/components/print-button";
 import { RateCardSheet } from "@/components/rate-card";
 import { Badge, PageHeader } from "@/components/ui";
-import { deleteService, removePhoto, saveRateCard, saveService, uploadPhoto } from "@/lib/actions/rate-card";
+import { deleteService, removePhoto, saveRateCard, saveRateStyle, saveService, uploadPhoto } from "@/lib/actions/rate-card";
 import { getAccess, getProfile, getServices } from "@/lib/data";
-import { CONTENT_TYPES, formatMoney, PLATFORMS, type Currency, type Service } from "@/lib/domain";
+import { CARD_COLORS, CONTENT_TYPES, formatMoney, PLATFORMS, type Currency, type Service } from "@/lib/domain";
 
 export const metadata: Metadata = { title: "Rate card" };
 
@@ -35,13 +35,19 @@ function ServiceForm({ service, currency, nextOrder }: { service?: Service; curr
 export default async function RateCardPage() {
   const [{ profile }, services, access] = await Promise.all([getProfile(), getServices(), getAccess()]);
   const account = (platform: string) => profile.social_accounts.find((a) => a.platform === platform);
-  const card = { ...profile, services: services.filter((service) => service.is_visible) };
+  const card = {
+    ...profile,
+    services: services.filter((service) => service.is_visible),
+    // Styles are kept when a plan lapses, just not shown.
+    ...(!access.premium && { rate_card_color: "ube" as const, work_links: [] }),
+  };
 
   return (
     <div className="max-w-3xl print:max-w-none">
       <div className="print:hidden">
         <PageHeader title="Rate card">
-          {access.rateCard ? <PrintButton /> : <Link href="/billing" className="btn btn-main">Get Premium to print</Link>}
+          <Link href="/quote" className="btn btn-quiet">Make a quote</Link>
+          {access.premium ? <PrintButton /> : <Link href="/billing" className="btn btn-main">Get Premium to print</Link>}
         </PageHeader>
         <p className="mb-4 text-muted">
           This is what brands will see. In the print window, choose “Save as PDF” to download it. Your deals, payments
@@ -49,10 +55,26 @@ export default async function RateCardPage() {
         </p>
       </div>
 
-      <div className={`mb-8 print:mb-0 ${access.rateCard ? "" : "print:hidden"}`}><RateCardSheet card={card} /></div>
+      <div className={`mb-8 print:mb-0 ${access.premium ? "" : "print:hidden"}`}><RateCardSheet card={card} /></div>
 
       <div className="print:hidden">
       <h2 className="mb-4">Edit your rate card</h2>
+
+      <section className="panel mb-5 p-5 sm:p-6">
+        <h2 className="mb-4">Style and past work</h2>
+        {access.premium ? (
+          <Form action={saveRateStyle} className="space-y-4">
+            <Select label="Header color" name="rate_card_color" defaultValue={profile.rate_card_color}
+              options={Object.fromEntries(Object.entries(CARD_COLORS).map(([key, [name]]) => [key, name]))} />
+            {[0, 1, 2].map((i) => (
+              <Field key={i} label={`Link to past work ${i + 1}`} name={`work_link_${i}`} inputMode="url" defaultValue={profile.work_links[i]} />
+            ))}
+            <Submit>Save style</Submit>
+          </Form>
+        ) : (
+          <p>Premium lets you pick a header color and link your best past work. <Link href="/billing" className="link">See plans</Link></p>
+        )}
+      </section>
 
       <section className="panel mb-5 p-5 sm:p-6">
         <h2 className="mb-4">Photo</h2>

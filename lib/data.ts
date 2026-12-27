@@ -23,7 +23,7 @@ export const getProfile = cache(async (): Promise<{ profile: Profile; today: str
 export const getAccess = cache(async () => {
   const { profile, today } = await getProfile();
   const trialEnds = addDays(todayIn(profile.timezone, new Date(profile.created_at)), TRIAL_DAYS);
-  if (!checkoutEnabled()) return { trialEnds, maxActive: Infinity, rateCard: true };
+  if (!checkoutEnabled()) return { trialEnds, maxActive: Infinity, premium: true };
   const { supabase } = await requireUser();
   const { data, error } = await supabase
     .from("payments").select("plan").gt("paid_until", new Date().toISOString())

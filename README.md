@@ -103,7 +103,8 @@ Off until these are set where you host: `RESEND_API_KEY`, `REMINDER_FROM`, `CRON
 ## Plan limits
 
 Enforced only while checkout is on: 14-day trial with everything, then Creator allows 10 active deals, Premium has no
-limit and can print the rate card. Without a plan, existing deals stay editable but no new ones can be added.
+limit and adds the printable rate card and its styles, the quote builder, payment requests, the renewal helper and
+reports. Without a plan, existing deals stay editable but no new ones can be added.
 
 ## Checks
 

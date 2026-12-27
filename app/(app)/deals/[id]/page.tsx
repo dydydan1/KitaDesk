@@ -4,12 +4,13 @@ import type { ReactNode } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { DeliverableForm, DeliverableItem } from "@/components/deliverable-item";
 import { ConfirmButton, Form, Submit } from "@/components/form";
+import { RenewalHelper } from "@/components/renewal-helper";
 import { PaymentFields } from "@/components/payment-fields";
 import { RightsForm } from "@/components/rights-form";
 import { StatusMenu } from "@/components/status-menu";
 import { ExpiryBadge, ExternalLink, PaymentBadge } from "@/components/ui";
 import { deleteDeal, recordPayment } from "@/lib/actions/deals";
-import { getActivity, getDeal, getProfile } from "@/lib/data";
+import { getAccess, getActivity, getDeal, getProfile } from "@/lib/data";
 import {
   DEAL_STATUSES, expectedNet, expiryState, followUpMessages, formatDate, formatMoney, incompleteCount, PAYMENT_CHANNELS, paymentState,
   PLATFORMS, relativeDay, RIGHTS_TYPES, suggestedStatus, USAGE_PLATFORMS, type ActivityEvent,
@@ -50,7 +51,7 @@ function describe({ event_type, metadata: m }: ActivityEvent) {
 
 export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
   const { id } = await params;
-  const [{ profile, today }, deal, activity] = await Promise.all([getProfile(), getDeal(id), getActivity(id)]);
+  const [{ profile, today }, deal, activity, access] = await Promise.all([getProfile(), getDeal(id), getActivity(id), getAccess()]);
 
   const money = (amount: number | null) => (amount === null ? null : formatMoney(amount, deal.currency));
   const day = (date: string | null) => date && formatDate(date);
@@ -59,6 +60,8 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
   const rights = deal.rights_terms;
   const followUps = followUpMessages(deal, profile.display_name, today);
   const open = incompleteCount(deal);
+  const renewable = rights && rights.rights_type !== "none" && rights.rights_end_date &&
+    expiryState(rights.rights_end_date, today) !== "active";
   const ending = (date: string | null) =>
     date && (
       <span className="flex flex-wrap items-center gap-2">
@@ -119,6 +122,15 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
                 you&apos;ll see an alert 30 days before they expire.
               </p>
             )}
+            {renewable && (
+              <Disclosure label="Offer a renewal">
+                {access.premium ? (
+                  <RenewalHelper deal={deal} sender={profile.display_name} today={today} />
+                ) : (
+                  <p>Premium suggests a renewal fee and writes the message. <Link href="/billing" className="link">See plans</Link></p>
+                )}
+              </Disclosure>
+            )}
             <Disclosure label={rights ? "Edit usage rights" : "Add usage rights"}><RightsForm deal={deal} /></Disclosure>
           </Section>
         </div>
@@ -153,6 +165,9 @@ export default async function DealPage({ params }: PageProps<"/deals/[id]">) {
                   <p className="text-sm text-muted">Nothing is sent for you. Paste it into your chat or email with the brand.</p>
                 </div>
               </Disclosure>
+            )}
+            {payment !== "paid" && deal.status !== "archived" && !!net && (
+              <p className="mt-5"><Link href={`/deals/${deal.id}/request`} className="link inline-flex min-h-11 items-center">Make a payment request PDF</Link></p>
             )}
             {payment !== "paid" && deal.status !== "archived" && (
               <Disclosure label="Record payment">

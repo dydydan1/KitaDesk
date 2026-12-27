@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  ARCHIVE_REASONS, CONTENT_TYPES, CURRENCIES, DEAL_STATUSES, DELIVERABLE_STATUSES, PAYMENT_CHANNELS,
+  ARCHIVE_REASONS, CARD_COLORS, CONTENT_TYPES, CURRENCIES, DEAL_STATUSES, DELIVERABLE_STATUSES, PAYMENT_CHANNELS,
   PLATFORMS, RIGHTS_TYPES, USAGE_PLATFORMS,
 } from "./domain.ts";
 
@@ -163,6 +163,13 @@ export const rateCardSchema = z.object({
   contact_url: url,
 });
 export const socialAccountSchema = z.object({ platform: keys(PLATFORMS), handle: text(80), followers: count });
+
+export const rateStyleSchema = z.object({
+  rate_card_color: keys(CARD_COLORS),
+  work_link_0: url,
+  work_link_1: url,
+  work_link_2: url,
+});
 
 export const serviceSchema = z.object({
   name: required("a service name", 80),

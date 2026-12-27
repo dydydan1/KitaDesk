@@ -123,6 +123,8 @@ export type Profile = {
   contact_email: string | null;
   contact_url: string | null;
   email_reminders: boolean;
+  rate_card_color: CardColor;
+  work_links: string[];
   created_at: string;
 };
 
@@ -194,7 +196,7 @@ export type Service = {
 export type RateCard = Pick<
   Profile,
   | "display_name" | "headline" | "bio" | "photo_url" | "social_accounts"
-  | "rate_card_notes" | "contact_email" | "contact_url"
+  | "rate_card_notes" | "contact_email" | "contact_url" | "rate_card_color" | "work_links"
 > & { services: Omit<Service, "id" | "sort_order" | "is_visible">[] };
 
 export type ActivityEvent = {
@@ -396,8 +398,8 @@ export const CREATOR_DEAL_LIMIT = 10;
 
 /** What the creator may do today. Existing deals always stay readable and editable. */
 export function planAccess(trialEnds: ISODate, paidPlan: string | undefined, today: ISODate) {
-  if (paidPlan === "premium" || (!paidPlan && trialEnds >= today)) return { maxActive: Infinity, rateCard: true };
-  return { maxActive: paidPlan === "creator" ? CREATOR_DEAL_LIMIT : 0, rateCard: false };
+  if (paidPlan === "premium" || (!paidPlan && trialEnds >= today)) return { maxActive: Infinity, premium: true };
+  return { maxActive: paidPlan === "creator" ? CREATOR_DEAL_LIMIT : 0, premium: false };
 }
 
 export const activeDealCount = (deals: Pick<Deal, "status">[]) =>
@@ -442,3 +444,90 @@ export function reminderLines(deals: Deal[], today: ISODate): string[] {
     return [];
   });
 }
+
+// Premium --------------------------------------------------------------------
+
+/** Header colors for the rate card, all dark enough for white text. */
+export const CARD_COLORS = {
+  ube: ["Ube", "bg-ube"],
+  navy: ["Navy", "bg-[#173a63]"],
+  forest: ["Forest", "bg-[#14503a]"],
+  wine: ["Wine", "bg-[#6b1d3a]"],
+  charcoal: ["Charcoal", "bg-[#2b2b33]"],
+} as const;
+export type CardColor = keyof typeof CARD_COLORS;
+
+export type QuoteLine = { name: string; quantity: number; price: number; currency: Currency };
+
+/** Add-ons are a percentage of each currency's subtotal. Sums are in centavos so they stay exact. */
+export function quoteTotals(lines: QuoteLine[], addOns: { label: string; percent: number }[]) {
+  return CURRENCIES.flatMap((currency) => {
+    const own = lines.filter((l) => l.currency === currency && l.quantity > 0);
+    if (!own.length) return [];
+    const subtotal = own.reduce((sum, l) => sum + Math.round(l.price * 100) * l.quantity, 0);
+    const extras = addOns
+      .filter((a) => a.percent > 0)
+      .map((a) => ({ ...a, amount: Math.round((subtotal * a.percent) / 100) }));
+    const total = extras.reduce((sum, e) => sum + e.amount, subtotal);
+    return [{
+      currency,
+      subtotal: subtotal / 100,
+      extras: extras.map((e) => ({ ...e, amount: e.amount / 100 })),
+      total: total / 100,
+    }];
+  });
+}
+
+export function renewalMessage(deal: Deal, fee: number | null, sender: string, today: ISODate) {
+  const end = deal.rights_terms!.rights_end_date!;
+  const who = deal.brand_contact_name || `${deal.brand_name} team`;
+  const price = fee ? ` for ${formatMoney(fee, deal.currency)}` : "";
+  return `Hi ${who}! A quick note that your usage rights for "${deal.campaign_title}" ${
+    end < today ? "ended" : "end"
+  } on ${formatDate(end)}. If you'd like to keep using the content, I can renew them${price}. Let me know and I'll send the details. Thank you!\n\n${sender}`;
+}
+
+/** One row per brand and currency: what they've paid, how fast, and how often late. */
+export function brandReport(deals: Deal[], today: ISODate) {
+  const rows = new Map<string, { brand: string; currency: Currency; deals: number; cents: number; late: number; waits: number[] }>();
+  for (const d of deals) {
+    const state = paymentState(d, today);
+    if (d.status === "archived" && state !== "paid") continue;
+    const key = `${d.brand_name.trim().toLowerCase()}|${d.currency}`;
+    const row = rows.get(key) ?? { brand: d.brand_name.trim(), currency: d.currency, deals: 0, cents: 0, late: 0, waits: [] };
+    rows.set(key, row);
+    row.deals++;
+    if (state === "paid") {
+      row.cents += Math.round(d.net_received! * 100);
+      if (d.payment_due_date && d.paid_at! > d.payment_due_date) row.late++;
+      if (d.invoice_date && d.paid_at! >= d.invoice_date)
+        row.waits.push((Date.parse(d.paid_at!) - Date.parse(d.invoice_date)) / 86_400_000);
+    } else if (state === "overdue") row.late++;
+  }
+  return [...rows.values()]
+    .map(({ cents, waits, ...row }) => ({
+      ...row,
+      paid: cents / 100,
+      daysToPay: waits.length ? Math.round(waits.reduce((a, b) => a + b, 0) / waits.length) : null,
+    }))
+    .sort((a, b) => a.currency.localeCompare(b.currency) || b.paid - a.paid);
+}
+
+export const paidInYear = (deals: Deal[], year: string, today: ISODate) =>
+  deals
+    .filter((d) => paymentState(d, today) === "paid" && d.paid_at!.startsWith(year))
+    .sort((a, b) => a.paid_at!.localeCompare(b.paid_at!));
+
+/** A spreadsheet runs cells starting with = + - @ as formulas, so those get a leading apostrophe. */
+export const toCsv = (rows: (string | number | null)[][]) =>
+  rows
+    .map((row) =>
+      row
+        .map((value) => {
+          const text = String(value ?? "");
+          const safe = typeof value === "string" && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+          return `"${safe.replaceAll('"', '""')}"`;
+        })
+        .join(","),
+    )
+    .join("\r\n");
