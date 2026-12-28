@@ -18,8 +18,9 @@ export default async function DealsPage({ searchParams }: PageProps<"/deals">) {
   const filtered = Object.values(filters).some(Boolean);
   const narrowed = [filters.status, filters.brand, filters.platform, filters.payment].filter(Boolean).length;
   const shown = filterDeals(deals, filters, today);
+  // While searching, empty columns would push the matches off the screen.
   const columns = (Object.keys(DEAL_STATUSES) as DealStatus[]).filter((s) =>
-    filters.status ? s === filters.status : s !== "archived",
+    filtered ? shown.some((d) => d.status === s) : s !== "archived",
   );
   const brands = Object.fromEntries([...new Set(deals.map((d) => d.brand_name))].sort().map((b) => [b, b]));
 
